@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FraudLens | Mobile-money intelligence</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<aside class="sidebar"><a class="brand" href="#overview"><span class="logo">f<span>l</span></span><span>FraudLens<small>VDUI RESEARCH WORKSPACE</small></span></a>
+<div class="nav-label">WORKSPACE</div><nav aria-label="Main navigation">
+<button data-view="overview" class="active"><span>◫</span> Overview</button><button data-view="investigate"><span>⌕</span> Investigate</button><button data-view="lab"><span>⚗</span> Sampling lab <small>NEW</small></button><button data-view="monitor"><span>◷</span> Model insights</button><button data-view="powerbi"><span>▥</span> Power BI report</button>
+<div class="nav-label">PROJECT</div><button data-view="course"><span>▤</span> Course & validation</button></nav>
+<div class="sidebar-bottom"><div class="dataset-icon">▧</div><strong>PaySim dataset</strong><p>Synthetic mobile-money data<br>Unit 1 + Unit 4</p><div class="team"><span>AS</span><div>Aadish & team<small>PES University · Mini project</small></div></div></div></aside>
+<div class="shell"><header><div>Workspace <span>/</span> <strong id="breadcrumb">Overview</strong></div><div class="header-right"><span class="status"><i></i> Local data connected</span><span class="avatar">AS</span></div></header>
+<main><div class="heading"><div><div class="eyebrow">EXPLAINABLE FRAUD DETECTION</div><h1 id="page-title">See the pattern. Understand the risk.</h1><p id="page-subtitle">From millions of transactions to a decision you can explain.</p></div><a class="button outline" id="export" href="/api/export">↓ Export test scores</a></div>
+<section class="filters" aria-label="Dashboard filters"><label>Transaction type<select id="kind"><option value="ALL">All transaction types</option><option>TRANSFER</option><option>CASH_OUT</option><option>PAYMENT</option><option>DEBIT</option><option>CASH_IN</option></select></label><label>From step<input id="start" type="number" min="1" max="743" value="1"></label><span class="filter-arrow">→</span><label>To step<input id="end" type="number" min="1" max="743" value="743"></label><button class="button" id="apply">Apply filters</button><button class="text-button" id="reset">Reset</button><span class="scope">1 step = 1 simulated hour</span></section>
+<div id="notice" role="status" aria-live="polite"></div><div id="content"><div class="loading">Loading your research workspace…</div></div>
+<footer><span>FRAUDLENS <b> / </b> Evidence before action.</span><span>PaySim is synthetic · amounts in unspecified PaySim units · local academic prototype</span></footer></main></div>
+<dialog id="detail"><button class="dialog-close" aria-label="Close transaction details">×</button><div id="detail-content"></div></dialog>
+<script src="/app.js"></script></body></html>

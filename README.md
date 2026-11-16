@@ -1,0 +1,85 @@
+# FraudLens — interactive VDUI research workspace
+
+A working HTML/CSS/JavaScript frontend served by a Python FastAPI backend, using the team's actual PaySim data, model outputs, SHAP explanations, anomaly flags, and Power BI artifacts.
+
+## Open it
+
+Double-click **Start_Dashboard.cmd**, then visit **http://127.0.0.1:8765**. Keep its terminal open. The app is local to this computer; this URL is not an online sharing link.
+
+Dependencies and caches are already set up on this laptop. On another laptop, install Python 3.12 and run **Setup.cmd** once. Place the original `VDUI_Fraud_Project` in Downloads, or set `VDUI_SOURCE` to its absolute directory before setup/start. The app reads that project and writes its own caches; it does not rewrite the existing PBIX.
+
+## Six views
+
+1. **Overview:** exact full-population totals, hourly fraud amounts and 24-hour moving average, linked transaction-type filters, computed narrative, model selector, threshold control and confusion matrix.
+2. **Investigate:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, false alarms, and Isolation Forest anomalies. Explain opens a freshly calculated TreeSHAP local contribution view for the selected model.
+3. **Sampling lab:** rerunnable class-weighted baseline / random oversampling / SMOTE-NC comparison. Shows training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds.
+4. **Model insights:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, original global SHAP and archived EDA figures.
+5. **Power BI report:** original PDF snapshot, PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
+6. **Course & validation:** Unit 1/4 mapping, course source links, rubric checklist, and persistent reviewer evidence for Munzner's four nested levels.
+
+## Data and methodology
+
+- Dataset: **6,362,620** PaySim transactions, **8,213** labelled fraud cases; simulation steps 1–743. Currency is unspecified; amounts are not asserted to be rupees.
+- Full original training period: steps ≤323, 1,951,895 TRANSFER/CASH_OUT rows.
+- Untouched original test period: steps 324–743, **818,514 rows**, **4,570 fraud**.
+- The original Power BI CSV is an enriched 80,000-row sample, retaining every test fraud and sampling legitimate transactions. Its unweighted prevalence is unsuitable as a population KPI. This app uses full underlying data instead.
+- New experiment training: steps ≤260, stratified random cap of 160,000 rows, 298 fraud; validation steps 261–323 (383,630 rows); identical original test period for all methods.
+- Scale numeric primitives with training statistics. Treat type and hour as categorical in SMOTE-NC. Recompute derived balance errors afterwards. Target minority/majority ratio 0.1. Do not synthesize validation or test data.
+- All new experiments use the same 60-tree Random Forest settings. Only the weighted baseline has class weights; oversampled methods do not double-compensate with weights.
+- Select the maximum-F1 threshold on validation, freeze it, then score the test set. The UI threshold is for exploration; do not choose it by maximising displayed test performance and report that as unbiased evaluation.
+- Compare sampling methods against the **new weighted baseline**, not the original RF trained on substantially more data.
+
+## Results from this machine
+
+At threshold 0.5, on the same complete future test period:
+
+| New method | Precision | Recall | False alarms | Missed fraud |
+|---|---:|---:|---:|---:|
+| Class-weighted RF | 99.8685% | 99.7155% | 6 | 13 |
+| Random oversampling | 99.8904% | 99.6937% | 5 | 14 |
+| SMOTE-NC | 98.0840% | 99.6937% | 89 | 14 |
+
+SMOTE did **not** improve this run. Retain that finding honestly. Results are dataset/seed/model specific, and PaySim's simulated fraud patterns and post-transaction balance fields make it easier than operational fraud detection. New experiment results and thresholds live in `cache/experiments.json`.
+
+The original model's archived scores give 4,562 TP, 1 FP, 8 FN, and 813,943 TN at 0.5. The runtime is pinned to scikit-learn 1.9.0, matching the original saved estimator. Its explanation endpoint also verifies the model output against the saved transaction score and verifies SHAP additivity before returning an explanation. Lab models are trained under the same runtime.
+
+## Course documents reviewed
+
+- [Final syllabus](https://drive.google.com/file/d/1Ba7ijbbgR8n52W-qwosTQ9zUmu4ku1S6/view): Unit 1 foundations, EDA, visual encoding and perception; Unit 4 AI-assisted visualization, uncertainty, XAI and responsible monitoring.
+- [Mini-project guidelines](https://drive.google.com/file/d/1ooH_a5ROd_E7yEVSdK33TbqNXD9foXVV/view): Power BI with 3–5 visuals; PPT; IEEE draft; **two papers per student**. The website is an extended showcase, not a replacement for required deliverables.
+- [Unit 4 Lecture 6](https://docs.google.com/presentation/d/11Di3IAHFKS6VjiFs8PBahsQp4FOfUp1K/edit): local/global explanation distinction and Munzner validation.
+
+The screenshots are reference material. The grading image describes submissions rather than a new ML algorithm. We map it to deliverables and checks; we do not mark unperformed user studies or missing papers as complete.
+
+## Important boundaries
+
+- This is **post-transaction review**, because new balances are features; it is not a pre-payment fraud blocker.
+- SHAP explains model behaviour, not causal mechanisms. Correlated balance features share attribution.
+- Archived global SHAP uses a balanced 400-row sample, not population-weighted importance; its panel remains on the original RF and is labelled accordingly.
+- Anomaly ≠ fraud. Temporal errors ≠ a formal drift test. Transaction-type comparisons ≠ demographic fairness certification.
+- The narrative is a deterministic data summary, not an LLM output. No LLM API or credentials are needed.
+- No authentication or multi-user deployment is supplied; the server binds to localhost. Human-review notes are local evidence, not fabricated validation.
+- LIME, counterfactuals, formal drift detection and all remaining syllabus topics are not claimed as implemented.
+
+## Reproduce / test
+
+```powershell
+.venv\Scripts\python prepare.py
+.venv\Scripts\python experiments.py
+.venv\Scripts\python -m pytest tests -q
+.venv\Scripts\python -m uvicorn server:app --host 127.0.0.1 --port 8765
+```
+
+After regenerating caches, restart the web server to reload cached data. Train from Sampling lab for automatic in-process model-cache refresh. Tests check full counts, filters, threshold behaviour, untouched test membership, resampling ratios, balance identities, local explanation additivity for all models, invalid embed URLs, and artifact routes.
+
+## Code map
+
+`config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` sampling comparison; `server.py` REST API and local persistence; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
+
+API documentation: http://127.0.0.1:8765/docs
+
+## Reference implementations
+
+- [SMOTE-NC documentation](https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.SMOTENC.html)
+- [Secure Power BI embedding](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-embed-secure)
+- [Munzner's nested model](https://www.cs.ubc.ca/labs/imager/tr/2009/NestedModel/)

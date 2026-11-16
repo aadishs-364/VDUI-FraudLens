@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+cache/
+*.log
+settings.local.json
+
+.env*
+FraudLens_Source.zip
+
+!cloud/cache/
+!cloud/cache/**

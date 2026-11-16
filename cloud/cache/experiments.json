@@ -1,0 +1,107 @@
+{
+  "seed": 42,
+  "train_rows": 160000,
+  "train_fraud": 298,
+  "train_max_step": 260,
+  "validation_rows": 383630,
+  "validation_min_step": 261,
+  "validation_max_step": 323,
+  "test_rows": 818514,
+  "test_fraud": 4570,
+  "test_min_step": 324,
+  "target_minority_majority_ratio": 0.1,
+  "test_resampled": false,
+  "note": "All three experiments share the same stratified 160,000-row training cap, validation period, forest parameters, and untouched future test period. Original project RF used more training data; compare new methods to the new weighted baseline.",
+  "models": [
+    {
+      "key": "weighted",
+      "label": "Class-weighted RF",
+      "train_rows_after": 160000,
+      "fraud_after": 298,
+      "seconds": 4.04,
+      "average_precision": 0.9997225390584166,
+      "roc_auc": 0.9998894529564141,
+      "validation_threshold": 0.6166087499999999,
+      "at_half": {
+        "tp": 4557,
+        "fp": 6,
+        "fn": 13,
+        "tn": 813938,
+        "precision": 0.9986850756081526,
+        "recall": 0.9971553610503282,
+        "f1": 0.9979196321033614,
+        "threshold": 0.5
+      },
+      "at_validation_threshold": {
+        "tp": 4551,
+        "fp": 4,
+        "fn": 19,
+        "tn": 813940,
+        "precision": 0.9991218441273326,
+        "recall": 0.9958424507658643,
+        "f1": 0.9974794520547945,
+        "threshold": 0.6166087499999999
+      }
+    },
+    {
+      "key": "upsampling",
+      "label": "Random oversampling",
+      "train_rows_after": 175672,
+      "fraud_after": 15970,
+      "seconds": 4.16,
+      "average_precision": 0.9999819867979842,
+      "roc_auc": 0.9999999052349066,
+      "validation_threshold": 0.4666666666666667,
+      "at_half": {
+        "tp": 4556,
+        "fp": 5,
+        "fn": 14,
+        "tn": 813939,
+        "precision": 0.9989037491778119,
+        "recall": 0.9969365426695842,
+        "f1": 0.9979191764319352,
+        "threshold": 0.5
+      },
+      "at_validation_threshold": {
+        "tp": 4556,
+        "fp": 6,
+        "fn": 14,
+        "tn": 813938,
+        "precision": 0.9986847873739588,
+        "recall": 0.9969365426695842,
+        "f1": 0.9978098992553658,
+        "threshold": 0.4666666666666667
+      }
+    },
+    {
+      "key": "smote",
+      "label": "SMOTE-NC",
+      "train_rows_after": 175672,
+      "fraud_after": 15970,
+      "seconds": 6.54,
+      "average_precision": 0.9997115365042673,
+      "roc_auc": 0.9999982200292663,
+      "validation_threshold": 0.7597222222222223,
+      "at_half": {
+        "tp": 4556,
+        "fp": 89,
+        "fn": 14,
+        "tn": 813855,
+        "precision": 0.9808396124865447,
+        "recall": 0.9969365426695842,
+        "f1": 0.9888225718936516,
+        "threshold": 0.5
+      },
+      "at_validation_threshold": {
+        "tp": 4549,
+        "fp": 3,
+        "fn": 21,
+        "tn": 813941,
+        "precision": 0.9993409490333919,
+        "recall": 0.9954048140043764,
+        "f1": 0.9973689980267485,
+        "threshold": 0.7597222222222223
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+% Upload this whole paper/ folder (plus outputs/figures copied into paper/figures/) to Overleaf: New Project -> Upload Project.
+% Each member edits ONLY their own section file.
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx,amsmath,booktabs,cite}
+\graphicspath{{../outputs/figures/}{figures/}}
+\begin{document}
+\title{Explainable Fraud Detection in Mobile-Money Transactions:\\ An EDA-to-AI Visual Analytics Pipeline}
+\author{
+\IEEEauthorblockN{Aadish Sarin, Aditya Shrivastav, Kruthik Reddy S, Sharath H M}
+\IEEEauthorblockA{Dept. of CSE, PES University, Bengaluru, India\\
+PES2UG24CS007, PES2UG24CS036, PES2UG24CS241, PES2UG25CS822}}
+\maketitle
+\input{sections/00_abstract}   % Aadish
+\input{sections/01_intro}      % Aadish
+\input{sections/02_related}    % everyone: 2 papers each
+\input{sections/03_dataset}    % Aditya
+\input{sections/04_method}     % Kruthik (A) + Sharath (B)
+\input{sections/05_vizdesign}  % Aadish
+\input{sections/06_results}    % Kruthik (A) + Sharath (B)
+\input{sections/07_conclusion} % Aadish
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

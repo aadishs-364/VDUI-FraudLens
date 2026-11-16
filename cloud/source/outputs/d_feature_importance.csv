@@ -1,0 +1,10 @@
+,mean_abs_shap
+is_transfer,0.0151
+hour,0.0152
+errorBalanceDest,0.0166
+amount,0.0206
+newbalanceDest,0.0338
+oldbalanceDest,0.0387
+newbalanceOrig,0.0639
+oldbalanceOrg,0.0791
+errorBalanceOrig,0.3128

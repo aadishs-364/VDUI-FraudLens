@@ -1,0 +1,245 @@
+"""FastAPI backend for the local, read-only PaySim investigation dashboard."""
+import io
+import os
+import secrets
+import storage
+import json
+import threading
+import time
+from functools import lru_cache
+from typing import Literal
+from urllib.parse import urlparse
+import joblib
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from config import ROOT, SOURCE, CACHE, FEATURES
+from experiments import metrics, run
+
+app = FastAPI(title='FraudLens · VDUI', version='1.0')
+
+@app.on_event('startup')
+def initialize_storage():
+    storage.initialize()
+
+@app.api_route('/health', methods=['GET', 'HEAD'])
+def health():
+    """Cheap liveness check: no dataset loading, model inference, or DB wake-up."""
+    return {'status': 'ok', 'service': 'fraudlens'}
+
+@app.get('/ready')
+def ready():
+    """Artifact readiness, separate from process liveness."""
+    required = [CACHE/'metadata.json', CACHE/'aggregate.parquet', CACHE/'test.parquet', SOURCE/'outputs/c_model.joblib']
+    if not all(p.is_file() for p in required):
+        raise HTTPException(503, 'Required deployment artifacts are missing.')
+    if os.getenv('DATABASE_URL'):
+        try:
+            with storage.connection() as conn:
+                conn.execute('SELECT 1')
+        except Exception:
+            raise HTTPException(503, 'Database unavailable.')
+    return {'status': 'ready', 'database': 'connected' if os.getenv('DATABASE_URL') else 'local'}
+
+Model = Literal['original','weighted','upsampling','smote']
+Kind = Literal['ALL','TRANSFER','CASH_OUT','PAYMENT','DEBIT','CASH_IN']
+job = {'running':False,'message':'Ready'}
+job_lock = threading.Lock()
+
+@app.middleware('http')
+async def local_writes(request: Request, call_next):
+    if request.method in ('POST','PUT','DELETE'):
+        if os.getenv('VDUI_HOSTED') == '1':
+            token = os.getenv('ADMIN_TOKEN', '')
+            if not token or not secrets.compare_digest(request.headers.get('authorization',''), 'Bearer '+token):
+                return Response('Administrator token required',status_code=401)
+        origin = request.headers.get('origin')
+        if origin and urlparse(origin).netloc != request.headers.get('host'):
+            return Response('Cross-origin writes are disabled',status_code=403)
+    return await call_next(request)
+
+@lru_cache(maxsize=1)
+def data():
+    if not (CACHE/'metadata.json').exists():
+        raise HTTPException(503,'Run python prepare.py first.')
+    te = pd.read_parquet(CACHE/'test.parquet')
+    te['type'] = te['type'].astype('category')
+    meta = json.loads((CACHE/'metadata.json').read_text())
+    meta.pop('source', None)
+    return pd.read_parquet(CACHE/'aggregate.parquet'), te, meta
+
+@lru_cache(maxsize=1)
+def scored(model):
+    te = data()[1]
+    if model == 'original':
+        return te
+    path = CACHE/f'{model}_scores.parquet'
+    if not path.exists():
+        raise HTTPException(409,'Run the sampling experiment first.')
+    p = pd.read_parquet(path).set_index('txn_id').probability
+    out = te.copy(deep=False)
+    out['fraud_probability'] = out.txn_id.map(p)
+    if out.fraud_probability.isna().any():
+        raise HTTPException(503,'Score IDs do not match data. Rerun experiments.')
+    return out
+
+def subset(df, kind, start, end):
+    if start > end:
+        raise HTTPException(422,'Start step must not exceed end step.')
+    return df[df.step.between(start,end) & (df.type.eq(kind) if kind != 'ALL' else True)]
+
+def records(df):
+    return json.loads(df.to_json(orient='records'))
+
+@app.get('/api/meta')
+def meta():
+    return {**data()[2], 'models':['original']+([r['key'] for r in json.loads((CACHE/'experiments.json').read_text())['models']] if (CACHE/'experiments.json').exists() else [])}
+
+@app.get('/api/overview')
+def overview(kind:Kind='ALL', start:int=Query(1,ge=1,le=743), end:int=Query(743,ge=1,le=743)):
+    df = subset(data()[0],kind,start,end)
+    totals = {c:float(df[c].sum()) for c in ['transactions','fraud','amount','fraud_amount']}
+    totals['rate'] = totals['fraud']/max(1,totals['transactions'])
+    by_type = df.groupby('type')[['transactions','fraud','fraud_amount']].sum().reset_index()
+    hourly = df.groupby('step')[['transactions','fraud','fraud_amount']].sum().reindex(range(start,end+1),fill_value=0).reset_index()
+    hourly['moving_average'] = hourly.fraud_amount.rolling(24,min_periods=1).mean()
+    by_hour = df.assign(hour=df.step%24).groupby('hour')[['transactions','fraud']].sum().reindex(range(24),fill_value=0).reset_index()
+    by_hour['rate'] = by_hour.fraud/by_hour.transactions.replace(0,np.nan)
+    peak = hourly.loc[hourly.fraud_amount.idxmax()]
+    narrative = f"This selection contains {int(totals['fraud']):,} labelled fraud cases among {int(totals['transactions']):,} transactions ({totals['rate']:.3%}). Peak observed fraud amount is {peak.fraud_amount:,.0f} PaySim units at simulation step {int(peak.step)}. These are retrospective observations, not forecasts."
+    return dict(totals=totals,types=records(by_type),timeline=records(hourly),hours=records(by_hour),narrative=narrative)
+
+@app.get('/api/evaluation')
+def evaluation(model:Model='original', threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+    df = subset(scored(model),kind,start,end)
+    y,p = df.isFraud.to_numpy(),df.fraud_probability.to_numpy()
+    result = metrics(y,p,threshold)
+    result.update(rows=len(df),fraud=int(y.sum()),amount_caught=float(df.loc[(p>=threshold)&(y==1),'amount'].sum()))
+    calibration=[]
+    for lo in np.arange(0,1,.1):
+        mask = (p>=lo)&(p<(lo+.1) if lo<.89 else p<=1)
+        if mask.sum():
+            observed=float(y[mask].mean()); n=int(mask.sum()); z=1.96
+            center=(observed+z*z/(2*n))/(1+z*z/n)
+            half=z*np.sqrt(observed*(1-observed)/n+z*z/(4*n*n))/(1+z*z/n)
+            calibration.append(dict(predicted=float(p[mask].mean()),observed=observed,n=n,low=max(0,center-half),high=min(1,center+half)))
+    result['calibration']=calibration
+    result['curve']=[metrics(y,p,float(t)) for t in np.linspace(0,1,21)]
+    result['subgroups']=[dict(type=k,rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('type')]
+    result['days']=[dict(day=int(k),rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('day')]
+    result['anomaly_count']=int(df.anomaly_flag.sum())
+    result['scope']='Complete held-out TRANSFER/CASH_OUT period; selected filters apply. Threshold changes here are exploratory, not test-set tuning.'
+    return result
+
+@app.get('/api/transactions')
+def transactions(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743),status:Literal['all','flagged','missed','false_alarm','anomaly']='flagged',page:int=Query(0,ge=0),query:str=Query('',max_length=20)):
+    df=subset(scored(model),kind,start,end)
+    flag=df.fraud_probability>=threshold
+    if status=='flagged': df=df[flag]
+    if status=='missed': df=df[~flag & df.isFraud.eq(1)]
+    if status=='false_alarm': df=df[flag & df.isFraud.eq(0)]
+    if status=='anomaly': df=df[df.anomaly_flag.eq(1)]
+    if query: df=df[df.txn_id.astype(str).str.contains(query,regex=False)]
+    count=len(df)
+    df=df.sort_values(['fraud_probability','amount'],ascending=False).iloc[page*20:(page+1)*20]
+    return dict(total=count,page=page,rows=records(df[['txn_id','step','type','amount','isFraud','fraud_probability','anomaly_flag','errorBalanceOrig']]))
+
+@lru_cache(maxsize=4)
+def get_model(model):
+    path=SOURCE/'outputs/c_model.joblib' if model=='original' else CACHE/f'{model}.joblib'
+    if not path.exists(): raise HTTPException(409,'Train this model first.')
+    try: return joblib.load(path)
+    except Exception as e: raise HTTPException(409,f'Model runtime incompatible. Use a newly trained model. {type(e).__name__}')
+
+@app.get('/api/explain/{txn_id}')
+def explain(txn_id:int, model:Model='original'):
+    import shap
+    row=scored(model).loc[lambda d:d.txn_id.eq(txn_id)]
+    if row.empty: raise HTTPException(404,'Transaction not in held-out period.')
+    rf=get_model(model); x=row[FEATURES]
+    started=time.perf_counter()
+    ex=shap.TreeExplainer(rf)(x)
+    if ex.values.ndim==3: ex=ex[:,:,1]
+    p=float(rf.predict_proba(x)[0,1]); base=float(np.asarray(ex.base_values).ravel()[0]); values=ex.values[0]
+    if not np.isclose(base+values.sum(),p,atol=1e-5): raise HTTPException(500,'SHAP additivity check failed.')
+    if abs(p-float(row.fraud_probability.iloc[0]))>.00011: raise HTTPException(409,'Saved model differs from scores. Rebuild model outputs.')
+    contributions=sorted([dict(feature=f,value=float(x[f].iloc[0]),impact=float(v)) for f,v in zip(FEATURES,values)],key=lambda r:abs(r['impact']),reverse=True)
+    return dict(txn_id=txn_id,model=model,base=base,probability=p,contributions=contributions,milliseconds=round((time.perf_counter()-started)*1000,1),actual=int(row.isFraud.iloc[0]),amount=float(row.amount.iloc[0]),type=row.type.iloc[0],note='TreeSHAP explains this model output, not causality. Balance-after fields make this a post-transaction review model, not a pre-transfer blocker.')
+
+@app.get('/api/global')
+def global_importance():
+    df=pd.read_csv(SOURCE/'outputs/d_feature_importance.csv').rename(columns={'Unnamed: 0':'feature'})
+    return dict(rows=records(df.sort_values('mean_abs_shap',ascending=False)),scope='Original RF; archived mean absolute SHAP on a balanced 400-row test slice. Not population-weighted importance.')
+
+@app.get('/api/experiments')
+def experiments():
+    return dict(**job,can_train=os.getenv('VDUI_HOSTED')!='1',report=json.loads((CACHE/'experiments.json').read_text()) if (CACHE/'experiments.json').exists() else None)
+
+@app.post('/api/experiments')
+def start_experiment():
+    if os.getenv('VDUI_HOSTED') == '1':
+        raise HTTPException(403,'Run experiments locally and deploy the resulting artifacts. Hosted retraining is disabled.')
+    with job_lock:
+        if job['running']: raise HTTPException(409,'An experiment is already running.')
+        job.update(running=True,message='Starting…')
+    def worker():
+        try:
+            run(lambda s:job.update(message=s))
+            scored.cache_clear();get_model.cache_clear()
+        except Exception as e: job.update(message=f'Failed: {type(e).__name__}: {e}')
+        finally: job.update(running=False)
+    threading.Thread(target=worker,daemon=True).start()
+    return job
+
+@app.get('/api/export')
+def export(model:Model='original',threshold:float=Query(.5,ge=0,le=1)):
+    df=scored(model)[['txn_id','step','type','amount','isFraud','fraud_probability']].copy()
+    df['predicted_fraud']=(df.fraud_probability>=threshold).astype(int)
+    def chunks():
+        for start in range(0,len(df),10000):
+            yield df.iloc[start:start+10000].to_csv(index=False,header=start==0)
+    return StreamingResponse(chunks(),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{model}_full_test.csv"'})
+
+@app.get('/api/powerbi')
+def powerbi():
+    return storage.read('powerbi', {'embed_url':''})
+
+class Embed(BaseModel):
+    embed_url:str=Field(max_length=2048)
+
+@app.post('/api/powerbi')
+def set_powerbi(body:Embed):
+    if body.embed_url:
+        u=urlparse(body.embed_url)
+        if u.scheme!='https' or u.hostname!='app.powerbi.com' or u.path!='/reportEmbed' or u.username or u.password:
+            raise HTTPException(422,'Use the secure https://app.powerbi.com/reportEmbed URL from Power BI > Embed report > Website or portal.')
+    storage.write('powerbi', body.model_dump())
+    return body.model_dump()
+
+@app.get('/api/artifact/{name}')
+def artifact(name:Literal['pbix','pdf','paper','slides','powerbi_csv']):
+    paths={'pbix':'powerbi/FINAL_Dashboard.pbix','pdf':'FINAL_Dashboard_Completed.pdf','paper':'paper/main.tex','slides':'VDUI_Fraud_Final_Deck.pptx','powerbi_csv':'outputs/fraud_scored_for_powerbi.csv'}
+    path=SOURCE/paths[name]
+    if not path.exists(): raise HTTPException(404,'Artifact missing from original project.')
+    return FileResponse(path,filename=None if name=='pdf' else path.name,media_type='application/pdf' if name=='pdf' else None)
+
+@app.get('/api/reviews')
+def reviews():
+    return storage.read('reviews', {})
+
+class Review(BaseModel):
+    key:Literal['domain','task','visual','algorithm']
+    note:str=Field(min_length=5,max_length=2000)
+
+@app.post('/api/reviews')
+def review(body:Review):
+    with job_lock:
+        notes=reviews(); notes[body.key]={'note':body.note,'saved_at':time.time()}
+        storage.write('reviews', notes)
+    return notes
+
+app.mount('/figures',StaticFiles(directory=SOURCE/'outputs/figures'),name='figures')
+app.mount('/',StaticFiles(directory=ROOT/'frontend',html=True),name='frontend')
