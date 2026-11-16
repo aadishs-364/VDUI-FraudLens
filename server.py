@@ -154,7 +154,8 @@ def transactions(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind
 
 @app.get('/api/explanation-cases')
 def explanation_cases(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
-    df = subset(scored(model),kind,start,end)
+    columns = ['txn_id','step','type','amount','isFraud','fraud_probability']
+    df = subset(scored(model)[columns],kind,start,end)
     return dict(model=model,model_label=MODEL_LABELS[model],threshold=threshold,rows=len(df),
                 cases=select_cases(df,threshold),
                 scope='Real held-out TRANSFER/CASH_OUT transactions, steps 324–743, intersected with your filters. Examples are deliberately selected using known labels to illustrate behaviour, not to estimate prevalence.')

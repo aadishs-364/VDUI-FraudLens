@@ -118,11 +118,13 @@ def select_cases(df, threshold):
     ]
     cases, used = [], set()
     for key, title, description, mask, target in specs:
-        matching = df[mask]
-        candidates = matching[~matching.txn_id.isin(used)]
+        # Select by index rather than copying a large legitimate-transaction
+        # frame twice. The hosted application has a limited memory budget.
+        eligible = mask & ~df.txn_id.isin(used)
         transaction = None
-        if not candidates.empty:
-            row = candidates.loc[(candidates.fraud_probability - target).abs().idxmin()]
+        if eligible.any():
+            index = (p - target).abs().where(eligible).idxmin()
+            row = df.loc[index]
             txn_id = int(row.txn_id)
             used.add(txn_id)
             transaction = dict(txn_id=txn_id, probability=float(row.fraud_probability),
@@ -130,5 +132,5 @@ def select_cases(df, threshold):
                                step=int(row.step),
                                **decision_context(float(row.fraud_probability), threshold, int(row.isFraud)))
         cases.append(dict(key=key, title=title, description=description,
-                          matching_count=len(matching), transaction=transaction))
+                          matching_count=int(mask.sum()), transaction=transaction))
     return cases

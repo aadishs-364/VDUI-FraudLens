@@ -8,7 +8,7 @@ With the committed cloud artifacts and Python 3.12:
 VDUI_SOURCE=cloud/source VDUI_CACHE=cloud/cache OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 .venv/bin/python -m pytest tests -q
 ```
 
-**25 passed**, 9.22 seconds in the final backend run. Two existing framework warnings remain: Starlette's HTTPX test-client deprecation and a duplicate GET/HEAD health operation ID in generated OpenAPI. Neither is a failed check.
+**25 passed** in the final backend run. Two existing framework warnings remain: Starlette's HTTPX test-client deprecation and a duplicate GET/HEAD health operation ID in generated OpenAPI. Neither is a failed check.
 
 Coverage includes full-data and complete held-out totals; type/time filters and CSV exports; empty selections; threshold boundaries and monotonicity; chronological train/validation/test boundaries; unchanged test membership and experiment metrics across all four models; resampling ratios; balance identities; local SHAP additivity and agreement with saved scores; verified real case selection for each model; non-fabrication of unavailable examples; correct known labels for false alarms and missed fraud; readable feature values and discrepancy signs; identical SHAP contributions when only the threshold changes; removal of the POST training endpoint; secure Power BI URL validation; cross-origin write protection; static assets and module delivery.
 
