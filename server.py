@@ -3,6 +3,7 @@ import io
 import os
 import secrets
 import storage
+from contextlib import asynccontextmanager
 import json
 import threading
 import time
@@ -19,14 +20,18 @@ from pydantic import BaseModel, Field
 from config import ROOT, SOURCE, CACHE, FEATURES
 from experiments import metrics, run
 
-app = FastAPI(title='FraudLens · VDUI', version='1.0')
-
-@app.on_event('startup')
-def initialize_storage():
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv('VDUI_HOSTED') == '1':
+        import anyio.to_thread
+        anyio.to_thread.current_default_thread_limiter().total_tokens = 1
     storage.initialize()
+    yield
+
+app = FastAPI(title='FraudLens · VDUI', version='1.0', lifespan=lifespan)
 
 @app.api_route('/health', methods=['GET', 'HEAD'])
-def health():
+async def health():
     """Cheap liveness check: no dataset loading, model inference, or DB wake-up."""
     return {'status': 'ok', 'service': 'fraudlens'}
 

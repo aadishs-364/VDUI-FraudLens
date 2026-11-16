@@ -12,6 +12,16 @@ from experiments import derived, metrics
 
 c=TestClient(app)
 
+def test_health_and_hosted_authorization(monkeypatch):
+    assert c.get('/health').json()['status']=='ok'
+    assert c.head('/health').status_code==200
+    assert c.get('/ready').status_code==200
+    monkeypatch.setenv('VDUI_HOSTED','1')
+    monkeypatch.setenv('ADMIN_TOKEN','test-only-token')
+    assert c.post('/api/reviews',json={'key':'domain','note':'Must not be saved'}).status_code==401
+    assert c.post('/api/experiments',json={},headers={'Authorization':'Bearer test-only-token'}).status_code==403
+    assert c.get('/api/experiments').json()['can_train'] is False
+
 def test_exact_full_population():
     d=c.get('/api/overview').json()
     assert d['totals']['transactions']==6362620
