@@ -2,30 +2,34 @@
 
 ## Automated checks
 
-`python -m pytest tests -q`: **12 passed**, 3.79 seconds (final matched-version run).
+With the committed cloud artifacts and Python 3.12:
 
-Covered exact full-data totals; filter consistency; empty subsets; invalid requests; complete test-set counts (not the enriched BI sample); threshold monotonicity; missed-fraud queue; chronological train/validation/test boundaries; equal test population across models; sampling ratio; derived balance identities; per-transaction TreeSHAP additivity and score agreement for all four models; invalid Power BI URLs and cross-origin writes; calibration bin totals; static and artifact routes.
+```bash
+VDUI_SOURCE=cloud/source VDUI_CACHE=cloud/cache OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 .venv/bin/python -m pytest tests -q
+```
 
-Compatibility cleanup: runtime pinned to scikit-learn 1.9.0, matching the original saved estimator. Lab models regenerated with the same version. Starlette may emit a test-client deprecation warning; model-version warnings are resolved.
+**25 passed** in the final backend run. Two existing framework warnings remain: Starlette's HTTPX test-client deprecation and a duplicate GET/HEAD health operation ID in generated OpenAPI. Neither is a failed check.
 
-## Browser checks
+Coverage includes full-data and complete held-out totals; type/time filters and CSV exports; empty selections; threshold boundaries and monotonicity; chronological train/validation/test boundaries; unchanged test membership and experiment metrics across all four models; resampling ratios; balance identities; local SHAP additivity and agreement with saved scores; verified real case selection for each model; non-fabrication of unavailable examples; correct known labels for false alarms and missed fraud; readable feature values and discrepancy signs; identical SHAP contributions when only the threshold changes; removal of the POST training endpoint; secure Power BI URL validation; cross-origin write protection; static assets and module delivery.
 
-- Overview populated with 6,362,620 transactions and 8,213 labelled fraud.
-- Clicking TRANSFER updated the full-data count to 532,909 / 4,097 fraud and changed the linked held-out metrics to 163,661 rows.
-- Missed-fraud queue showed 8 original-model cases at threshold 0.5.
-- Transaction 6362584 explained at output 0.487751; baseline plus all contributions matched the model output.
-- Sampling lab's Run comparison button started a backend job, disabled while running, and returned to Completed with reproducible result counts.
-- Switching models updated the UI correctly. In the final matched-version rerun, SMOTE-NC has 89 false alarms and 14 misses at 0.5.
-- Threshold 0.50 → 0.51 changed original-model misses from 8 → 11. Restored 0.50.
-- Course mapping and all four reviewer-note forms rendered.
-- Original PDF iframe was blank in this browser; replaced it with a verified rendered image of the actual export and a PDF link. The published-report iframe remains configurable separately.
-- JavaScript syntax check passed after final UI edits.
+`node --check --input-type=module` passes for both frontend JavaScript modules. `git diff --check` passes.
 
-## Not claimed
+## Browser checks on the revised local app
 
-- Live Power BI Service embedding is not connected or tested: a secure published-report URL and Microsoft access are still needed.
-- No user study, deployment security review, causal validation, or real-bank evaluation was performed.
-- No LLM-generated narrative, formal drift detector, or full-syllabus implementation is claimed.
-- Original PPT/IEEE paper/literature entries are not automatically certified complete by the web app.
+- Overview retains 6,362,620 transactions, 8,213 known fraud transactions and 0.129% prevalence, with a direct entry point into explanations.
+- The original model at threshold 50/100 retains 4,562 true positives, 1 false alarm, 8 missed fraud and 813,943 true negatives across 818,514 test transactions.
+- Explain predictions displays actual test examples: strong fraud at 99/100 (#4471420), borderline fraud at 50.77/100 (#6281482), missed fraud at 48.78/100 (#6362584), a legitimate false alarm at 75.99/100 (#5086130), and clear legitimate activity at 1/100 (#4463748).
+- Strong/borderline comparison renders opposing SHAP effects and a shared bar scale. The borderline example's positive and negative influences almost cancel; no fabricated explanation values are used.
+- The false alarm remains labelled legitimate despite its review flag. The missed case remains labelled fraud despite no flag. The clear legitimate example is correctly left unflagged.
+- Switching to SMOTE-NC changes the explanation and model name. Its absent borderline example is marked unavailable.
+- A PAYMENT filter yields an explicit explanation that models cover only TRANSFER/CASH_OUT in hours 324–743. Clear filters restores available examples.
+- Keyboard change from 50 to 51/100 changes true positives from 4,562 to 4,559 and preserves slider focus. Restored 50/100 afterward.
+- Browse transactions opens the same readable SHAP component for transaction #5033183; the close control returns focus to the invoking button.
+- Sampling results renders the saved comparison tables with no run/retrain button, polling job, or browser training action.
+- Desktop explanation comparison has no document-level horizontal overflow. Mobile breakpoints were retained and adapted in CSS; a separate mobile-device run was not performed.
 
-The local server is left running at http://127.0.0.1:8765 for the user.
+## Scope
+
+The models, datasets and held-out scores were reused; no training or new performance claims were introduced. Explanations remain post-transaction model explanations rather than causal claims or calibrated confidence estimates. Reviewer notes and report configuration retain their existing authorization rules.
+
+Live Power BI embedding still requires a secure reportEmbed URL and the viewer's Microsoft permissions. No user study, real-bank validation, formal drift detector, LIME or counterfactual generator is claimed.
