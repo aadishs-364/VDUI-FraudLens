@@ -1,4 +1,4 @@
-import { score, featureNames, caseSelector, explanationCard, dataGuide } from './explanation-view.js';
+import { score, featureNames, caseSelector, explanationCard, dataGuide } from './explanation-view.js?v=20261116-xai';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:0}), pct=(n,d=2)=>(Number(n)*100).toFixed(d)+'%', compact=n=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(n);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
