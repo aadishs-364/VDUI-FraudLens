@@ -38,14 +38,23 @@ Free hosting can still sleep, restart or hit usage limits; monitoring is not an 
 
 Never commit `DATABASE_URL` or `ADMIN_TOKEN`; local copies live in the git-ignored `.env.deploy`. More detail is in [docs/HOSTING.md](docs/HOSTING.md).
 
-## Six views
+## Seven views
 
 1. **Overview:** exact full-population totals, hourly fraud amounts and 24-hour moving average, linked transaction-type filters, computed narrative, model selector, threshold control and confusion matrix.
-2. **Investigate:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, false alarms, and Isolation Forest anomalies. Explain opens a freshly calculated TreeSHAP local contribution view for the selected model.
-3. **Sampling lab:** rerunnable class-weighted baseline / random oversampling / SMOTE-NC comparison. Shows training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds.
-4. **Model insights:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, original global SHAP and archived EDA figures.
-5. **Power BI report:** original PDF snapshot, PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
-6. **Course & validation:** Unit 1/4 mapping, course source links, rubric checklist, and persistent reviewer evidence for Munzner's four nested levels.
+2. **Explain predictions:** guided real examples of a strong fraud signal, a borderline flag, missed fraud, a false alarm and clear legitimate activity. Compare two explanations with a common bar scale. Each explanation separates the model decision from the known simulation label, describes recorded feature values in plain language, and shows signed SHAP contributions in score points. Missing example types are shown as unavailable rather than fabricated.
+3. **Browse transactions:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, false alarms, and Isolation Forest anomalies. Explain opens the same checked explanation component for any transaction and the selected model/threshold.
+4. **Sampling results:** read-only class-weighted baseline / random oversampling / SMOTE-NC comparison. Shows saved training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds. No training button or browser training endpoint is provided.
+5. **Model performance:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, original global SHAP and archived EDA figures. Undefined daily rates are gaps rather than false zeroes.
+6. **Power BI report:** original PDF snapshot, PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
+7. **Project details:** Unit 1/4 mapping, course source links, rubric checklist, and persistent reviewer evidence for Munzner's four nested levels.
+
+### Explainability walkthrough
+
+Open **Explain predictions** (or `/#explain`). At the original model's default threshold of 50/100, the examples include an actual fraud scoring about 99/100, a borderline fraud flag at 50.77/100, missed fraud at 48.78/100, and a legitimate false alarm at 75.99/100. These are actual saved test records, not illustrative scores or synthesized transactions. Examples update with the model, threshold and applied filters.
+
+The reference score plus all positive and negative SHAP contributions reproduces the model output. A +10 contribution means ten model-score points, not money or a guaranteed probability increase. The reference is the model's SHAP baseline, not population fraud prevalence. “Near threshold” means within ten score points of the selected review cutoff; it describes decision sensitivity rather than calibrated confidence. Changing the cutoff changes the flag but leaves the model's explanation unchanged for the same transaction.
+
+The **New to this project?** guide explains synthetic data, simulation hours, unidentified currency, full-dataset versus test-period scopes, precision, recall and errors. CSV exports apply the same type/time filters as the displayed test results.
 
 ## Data and methodology
 
@@ -89,7 +98,7 @@ The screenshots are reference material. The grading image describes submissions 
 - Anomaly ≠ fraud. Temporal errors ≠ a formal drift test. Transaction-type comparisons ≠ demographic fairness certification.
 - The narrative is a deterministic data summary, not an LLM output. No LLM API or credentials are needed.
 - The hosted site is read-only for visitors; only the admin token can save. There are no user accounts. Human-review notes are evidence, not fabricated validation.
-- Retraining is disabled on the hosted site to fit the free instance; run `python experiments.py` locally, then `python package_cloud.py`, and push.
+- Training is an offline maintenance task only: run `python experiments.py` locally, then `python package_cloud.py` to package refreshed artifacts. The website never starts training, including when run locally. Restart the server after replacing model artifacts so cached scores and explanations are reloaded.
 - LIME, counterfactuals, formal drift detection and all remaining syllabus topics are not claimed as implemented.
 
 ## Reproduce / test
@@ -101,11 +110,11 @@ The screenshots are reference material. The grading image describes submissions 
 .venv\Scripts\python -m uvicorn server:app --host 127.0.0.1 --port 8765
 ```
 
-After regenerating caches, restart the web server to reload cached data. Train from Sampling lab for automatic in-process model-cache refresh. Tests check full counts, filters, threshold behaviour, untouched test membership, resampling ratios, balance identities, local explanation additivity for all models, invalid embed URLs, and artifact routes.
+After regenerating caches, restart the web server to reload cached data and explanations. Tests check full counts, filters and filtered exports, threshold behaviour, untouched test membership, resampling ratios, balance identities, local explanation additivity for all models, honest case selection, threshold-independent SHAP contributions, absence of browser training, invalid embed URLs, and artifact routes.
 
 ## Code map
 
-`config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` sampling comparison; `server.py` REST API and local persistence; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
+`config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` offline sampling comparison; `explanations.py` case selection and readable feature/decision context; `server.py` REST API and local persistence; `frontend/explanation-view.js` shared explanation renderer; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
 
 API documentation: https://vdui-fraudlens.onrender.com/docs (or http://127.0.0.1:8765/docs locally)
 

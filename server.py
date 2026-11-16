@@ -18,7 +18,8 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from config import ROOT, SOURCE, CACHE, FEATURES
-from experiments import metrics, run
+from experiments import metrics
+from explanations import MODEL_LABELS, feature_context, decision_context, select_cases
 
 @asynccontextmanager
 async def lifespan(app):
@@ -51,7 +52,6 @@ def ready():
 
 Model = Literal['original','weighted','upsampling','smote']
 Kind = Literal['ALL','TRANSFER','CASH_OUT','PAYMENT','DEBIT','CASH_IN']
-job = {'running':False,'message':'Ready'}
 job_lock = threading.Lock()
 
 @app.middleware('http')
@@ -133,7 +133,7 @@ def evaluation(model:Model='original', threshold:float=Query(.5,ge=0,le=1),kind:
             calibration.append(dict(predicted=float(p[mask].mean()),observed=observed,n=n,low=max(0,center-half),high=min(1,center+half)))
     result['calibration']=calibration
     result['curve']=[metrics(y,p,float(t)) for t in np.linspace(0,1,21)]
-    result['subgroups']=[dict(type=k,rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('type')]
+    result['subgroups']=[dict(type=k,rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('type',observed=True)]
     result['days']=[dict(day=int(k),rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('day')]
     result['anomaly_count']=int(df.anomaly_flag.sum())
     result['scope']='Complete held-out TRANSFER/CASH_OUT period; selected filters apply. Threshold changes here are exploratory, not test-set tuning.'
@@ -152,6 +152,13 @@ def transactions(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind
     df=df.sort_values(['fraud_probability','amount'],ascending=False).iloc[page*20:(page+1)*20]
     return dict(total=count,page=page,rows=records(df[['txn_id','step','type','amount','isFraud','fraud_probability','anomaly_flag','errorBalanceOrig']]))
 
+@app.get('/api/explanation-cases')
+def explanation_cases(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+    df = subset(scored(model),kind,start,end)
+    return dict(model=model,model_label=MODEL_LABELS[model],threshold=threshold,rows=len(df),
+                cases=select_cases(df,threshold),
+                scope='Real held-out TRANSFER/CASH_OUT transactions, steps 324–743, intersected with your filters. Examples are deliberately selected using known labels to illustrate behaviour, not to estimate prevalence.')
+
 @lru_cache(maxsize=4)
 def get_model(model):
     path=SOURCE/'outputs/c_model.joblib' if model=='original' else CACHE/f'{model}.joblib'
@@ -159,20 +166,37 @@ def get_model(model):
     try: return joblib.load(path)
     except Exception as e: raise HTTPException(409,f'Model runtime incompatible. Use a newly trained model. {type(e).__name__}')
 
-@app.get('/api/explain/{txn_id}')
-def explain(txn_id:int, model:Model='original'):
+@lru_cache(maxsize=4)
+def get_explainer(model):
     import shap
+    return shap.TreeExplainer(get_model(model))
+
+@lru_cache(maxsize=96)
+def local_explanation(txn_id, model):
     row=scored(model).loc[lambda d:d.txn_id.eq(txn_id)]
     if row.empty: raise HTTPException(404,'Transaction not in held-out period.')
     rf=get_model(model); x=row[FEATURES]
     started=time.perf_counter()
-    ex=shap.TreeExplainer(rf)(x)
+    ex=get_explainer(model)(x)
     if ex.values.ndim==3: ex=ex[:,:,1]
     p=float(rf.predict_proba(x)[0,1]); base=float(np.asarray(ex.base_values).ravel()[0]); values=ex.values[0]
     if not np.isclose(base+values.sum(),p,atol=1e-5): raise HTTPException(500,'SHAP additivity check failed.')
     if abs(p-float(row.fraud_probability.iloc[0]))>.00011: raise HTTPException(409,'Saved model differs from scores. Rebuild model outputs.')
-    contributions=sorted([dict(feature=f,value=float(x[f].iloc[0]),impact=float(v)) for f,v in zip(FEATURES,values)],key=lambda r:abs(r['impact']),reverse=True)
-    return dict(txn_id=txn_id,model=model,base=base,probability=p,contributions=contributions,milliseconds=round((time.perf_counter()-started)*1000,1),actual=int(row.isFraud.iloc[0]),amount=float(row.amount.iloc[0]),type=row.type.iloc[0],note='TreeSHAP explains this model output, not causality. Balance-after fields make this a post-transaction review model, not a pre-transfer blocker.')
+    contributions=sorted([dict(feature=f,value=float(x[f].iloc[0]),impact=float(v),
+                               **feature_context(f,float(x[f].iloc[0])))
+                          for f,v in zip(FEATURES,values)],key=lambda r:abs(r['impact']),reverse=True)
+    return dict(txn_id=txn_id,model=model,model_label=MODEL_LABELS[model],base=base,probability=p,
+                recorded_score=float(row.fraud_probability.iloc[0]),contributions=contributions,
+                positive_total=float(values[values>0].sum()),negative_total=float(values[values<0].sum()),
+                milliseconds=round((time.perf_counter()-started)*1000,1),actual=int(row.isFraud.iloc[0]),
+                amount=float(row.amount.iloc[0]),type=str(row.type.iloc[0]),step=int(row.step.iloc[0]),
+                additivity_verified=True,
+                note='SHAP explains what influenced this model, not the real-world cause of fraud. After-transaction balances make this a retrospective review tool.')
+
+@app.get('/api/explain/{txn_id}')
+def explain(txn_id:int,model:Model='original',threshold:float=Query(.5,ge=0,le=1)):
+    result=local_explanation(txn_id,model)
+    return {**result,'assessment':decision_context(result['recorded_score'],threshold,result['actual'])}
 
 @app.get('/api/global')
 def global_importance():
@@ -181,27 +205,11 @@ def global_importance():
 
 @app.get('/api/experiments')
 def experiments():
-    return dict(**job,can_train=os.getenv('VDUI_HOSTED')!='1',report=json.loads((CACHE/'experiments.json').read_text()) if (CACHE/'experiments.json').exists() else None)
-
-@app.post('/api/experiments')
-def start_experiment():
-    if os.getenv('VDUI_HOSTED') == '1':
-        raise HTTPException(403,'Run experiments locally and deploy the resulting artifacts. Hosted retraining is disabled.')
-    with job_lock:
-        if job['running']: raise HTTPException(409,'An experiment is already running.')
-        job.update(running=True,message='Starting…')
-    def worker():
-        try:
-            run(lambda s:job.update(message=s))
-            scored.cache_clear();get_model.cache_clear()
-        except Exception as e: job.update(message=f'Failed: {type(e).__name__}: {e}')
-        finally: job.update(running=False)
-    threading.Thread(target=worker,daemon=True).start()
-    return job
+    return dict(can_train=False,report=json.loads((CACHE/'experiments.json').read_text()) if (CACHE/'experiments.json').exists() else None)
 
 @app.get('/api/export')
-def export(model:Model='original',threshold:float=Query(.5,ge=0,le=1)):
-    df=scored(model)[['txn_id','step','type','amount','isFraud','fraud_probability']].copy()
+def export(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+    df=subset(scored(model),kind,start,end)[['txn_id','step','type','amount','isFraud','fraud_probability']].copy()
     df['predicted_fraud']=(df.fraud_probability>=threshold).astype(int)
     def chunks():
         for start in range(0,len(df),10000):
