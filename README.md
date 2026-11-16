@@ -4,9 +4,39 @@ A working HTML/CSS/JavaScript frontend served by a Python FastAPI backend, using
 
 ## Open it
 
-Double-click **Start_Dashboard.cmd**, then visit **http://127.0.0.1:8765**. Keep its terminal open. The app is local to this computer; this URL is not an online sharing link.
+**Live demo: https://vdui-fraudlens.onrender.com**
 
-Dependencies and caches are already set up on this laptop. On another laptop, install Python 3.12 and run **Setup.cmd** once. Place the original `VDUI_Fraud_Project` in Downloads, or set `VDUI_SOURCE` to its absolute directory before setup/start. The app reads that project and writes its own caches; it does not rewrite the existing PBIX.
+Anyone with the link can explore it; no sign-in is needed to view. It runs on Render's free plan, so the first visit after a quiet spell can take up to about a minute while the server wakes up.
+
+### Run it locally
+
+Double-click **Start_Dashboard.cmd**, then visit **http://127.0.0.1:8765**. Keep its terminal open.
+
+On another laptop, install Python 3.12 and run **Setup.cmd** once. Place the original `VDUI_Fraud_Project` in Downloads, or set `VDUI_SOURCE` to its absolute directory before setup/start. The app reads that project and writes its own caches; it does not rewrite the existing PBIX.
+
+## Deployment
+
+| Part | Service | What it does |
+|---|---|---|
+| Frontend + API | **Render** web service `vdui-fraudlens` (free plan, Singapore) | Serves the FastAPI backend and the HTML/JS frontend from one process. Configured in `render.yaml`; redeploys automatically on every push to `main`. |
+| Database | **Neon** Postgres, project `VDUI_FraudLens` (`twilight-bonus-63686769`), Singapore | Stores only small app state in one table, `fraudlens_state`: reviewer notes and the Power BI embed URL. The PaySim data and models are read-only files in `cloud/`, not stored in Postgres. |
+| Uptime monitoring | **UptimeRobot** HTTP monitor | Pings `https://vdui-fraudlens.onrender.com/health` on a schedule. This alerts us when the site is down and keeps the free instance from sleeping as often. |
+
+### Health checks
+
+- `GET /health`: lightweight liveness check. It returns `{"status": "ok", "service": "fraudlens"}` and does not load data or touch the database. Render's `healthCheckPath` and UptimeRobot both use it.
+- `GET /ready`: deeper readiness check. It confirms the data/model artifacts are present and that Neon answers `SELECT 1`, then returns `"database": "connected"`. Use it for troubleshooting, not for frequent pings, because it wakes the database.
+
+Free hosting can still sleep, restart or hit usage limits; monitoring is not an always-on guarantee.
+
+### Who can access what
+
+- **Website:** public to anyone with the link. Viewing, filtering, thresholds and explanations need no account.
+- **Saving changes** (review notes, Power BI URL): needs the `ADMIN_TOKEN`. The site asks for it and keeps it only in that browser tab.
+- **Neon database:** not public. Only the Render backend connects, using the `DATABASE_URL` secret stored in Render's environment settings. Teammates cannot open it unless the project owner adds them in the Neon console, or shares the connection string privately.
+- **Render / Neon / UptimeRobot dashboards:** owner accounts only.
+
+Never commit `DATABASE_URL` or `ADMIN_TOKEN`; local copies live in the git-ignored `.env.deploy`. More detail is in [docs/HOSTING.md](docs/HOSTING.md).
 
 ## Six views
 
@@ -58,7 +88,8 @@ The screenshots are reference material. The grading image describes submissions 
 - Archived global SHAP uses a balanced 400-row sample, not population-weighted importance; its panel remains on the original RF and is labelled accordingly.
 - Anomaly ≠ fraud. Temporal errors ≠ a formal drift test. Transaction-type comparisons ≠ demographic fairness certification.
 - The narrative is a deterministic data summary, not an LLM output. No LLM API or credentials are needed.
-- No authentication or multi-user deployment is supplied; the server binds to localhost. Human-review notes are local evidence, not fabricated validation.
+- The hosted site is read-only for visitors; only the admin token can save. There are no user accounts. Human-review notes are evidence, not fabricated validation.
+- Retraining is disabled on the hosted site to fit the free instance; run `python experiments.py` locally, then `python package_cloud.py`, and push.
 - LIME, counterfactuals, formal drift detection and all remaining syllabus topics are not claimed as implemented.
 
 ## Reproduce / test
@@ -76,7 +107,7 @@ After regenerating caches, restart the web server to reload cached data. Train f
 
 `config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` sampling comparison; `server.py` REST API and local persistence; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
 
-API documentation: http://127.0.0.1:8765/docs
+API documentation: https://vdui-fraudlens.onrender.com/docs (or http://127.0.0.1:8765/docs locally)
 
 ## Reference implementations
 
