@@ -6,10 +6,7 @@ const number = value => Number(value).toLocaleString('en-US', { maximumFractionD
 export const score = value => `${(Number(value) * 100).toFixed(2)}/100`;
 export const points = value => `${value < 0 ? '−' : '+'}${Math.abs(value * 100).toFixed(2)}`;
 export const featureNames = {
-  is_transfer: 'Transaction type', amount: 'Transaction amount', oldbalanceOrg: 'Sender balance before',
-  newbalanceOrig: 'Sender balance after', oldbalanceDest: 'Recipient balance before',
-  newbalanceDest: 'Recipient balance after', errorBalanceOrig: 'Sender balance discrepancy',
-  errorBalanceDest: 'Recipient balance discrepancy', hour: 'Hour in the simulation',
+  is_transfer: 'Transaction type', amount: 'Transaction amount', hour: 'Simulated hour of day',
 };
 
 export function caseSelector(cases, activeKey) {
@@ -80,8 +77,8 @@ export function explanationCard(data, scale = .5) {
       </div>`;
     }).join('')}</div>
     <details class="explanation-details"><summary>Recorded inputs and verification</summary>
-      <p>The backend checked that all nine contributions plus the reference reproduce the model output,
-        and that this model matches the archived transaction score within its storage tolerance.</p>
+      <p>The backend checked that the three contributions plus the reference reproduce the model output,
+        and that this model reproduces the saved test score.</p>
       <div class="table-wrap"><table><thead><tr><th>Recorded input</th><th>Value</th><th>Meaning</th></tr></thead><tbody>
         ${data.contributions.map(row => `<tr><td>${escape(row.label)}<code>${escape(row.feature)}</code></td>
           <td>${escape(row.display_value)}</td><td>${escape(row.description)}</td></tr>`).join('')}
@@ -98,7 +95,7 @@ export function dataGuide() {
         Amounts have no identified currency: we call them simulated units. A step is one simulated hour.</p></div>
       <div><h3>Which data am I seeing?</h3><p>The overview covers 6,362,620 transactions across five transaction types.
         Model explanations and performance use 818,514 later test transactions, never used to train the model,
-        covering account transfers and cash withdrawals. Type and time filters apply to each view’s own scope.</p></div>
+        covering account transfers and cash withdrawals. The models use type, amount and simulated hour of day. Filters apply to each view’s own scope.</p></div>
       <div><h3>What does the score mean?</h3><p>A score out of 100 expresses the model’s support for fraud.
         At or above the selected threshold, a transaction is flagged for review.
         A score of 90/100 is not a verified 90% chance of fraud. A flag can be wrong.</p></div>
