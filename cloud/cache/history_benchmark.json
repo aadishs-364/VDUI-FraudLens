@@ -7,7 +7,7 @@
   "test_fraud": 4570,
   "train_max_step": 260,
   "validation_max_step": 323,
-  "note": "Each history input uses events from hours strictly earlier than its scoring hour.",
+  "note": "Each historical input uses events from hours strictly earlier than its scoring hour.",
   "candidates": [
     {
       "key": "boosted_basic",
@@ -43,7 +43,7 @@
     },
     {
       "key": "boosted_history",
-      "label": "XGBoost, earlier account activity",
+      "label": "XGBoost, account activity counts and recency",
       "validation": {
         "average_precision": 0.40961124908977437,
         "roc_auc": 0.9499358031221935,
@@ -71,92 +71,124 @@
           "f1": 0.4446782922429345,
           "threshold": 0.4705411493778229
         }
+      }
+    },
+    {
+      "key": "context_matched",
+      "label": "XGBoost, account and network context",
+      "validation": {
+        "average_precision": 0.4354692241683293,
+        "roc_auc": 0.9388787286762355,
+        "operating_point": {
+          "tp": 287,
+          "fp": 44,
+          "fn": 431,
+          "tn": 382868,
+          "precision": 0.8670694864048338,
+          "recall": 0.3997214484679666,
+          "f1": 0.5471877979027645,
+          "threshold": 0.7585790753364563
+        }
+      },
+      "test": {
+        "average_precision": 0.2896985853894576,
+        "roc_auc": 0.9340056894757635,
+        "operating_point": {
+          "tp": 2582,
+          "fp": 38510,
+          "fn": 1988,
+          "tn": 775434,
+          "precision": 0.06283461501022097,
+          "recall": 0.5649890590809628,
+          "f1": 0.11309184880206737,
+          "threshold": 0.7585790753364563
+        }
       },
       "test_at_half": {
-        "tp": 1429,
-        "fp": 556,
-        "fn": 3141,
-        "tn": 813388,
-        "precision": 0.7198992443324937,
-        "recall": 0.31269146608315096,
-        "f1": 0.43600305110602594,
+        "tp": 2897,
+        "fp": 53217,
+        "fn": 1673,
+        "tn": 760727,
+        "precision": 0.05162704494422069,
+        "recall": 0.6339168490153173,
+        "f1": 0.09547821501549009,
         "threshold": 0.5
       }
     },
     {
-      "key": "boosted_history_weighted",
-      "label": "Weighted XGBoost, earlier account activity",
+      "key": "context_fine",
+      "label": "XGBoost, account and network context with finer splits",
       "validation": {
-        "average_precision": 0.40066933867425825,
-        "roc_auc": 0.950681743511793,
+        "average_precision": 0.38734941610648466,
+        "roc_auc": 0.9352398550332022,
         "operating_point": {
-          "tp": 260,
-          "fp": 86,
-          "fn": 458,
-          "tn": 382826,
-          "precision": 0.7514450867052023,
-          "recall": 0.362116991643454,
-          "f1": 0.48872180451127817,
-          "threshold": 0.8421699404716492
+          "tp": 264,
+          "fp": 36,
+          "fn": 454,
+          "tn": 382876,
+          "precision": 0.88,
+          "recall": 0.36768802228412256,
+          "f1": 0.518664047151277,
+          "threshold": 0.9249982237815857
         }
       }
     },
     {
-      "key": "hist_history",
-      "label": "Histogram gradient boosting, earlier account activity",
+      "key": "context_shallow",
+      "label": "Shallower XGBoost, account and network context",
       "validation": {
-        "average_precision": 0.09649392643165411,
-        "roc_auc": 0.848940138452868,
+        "average_precision": 0.42138014385268324,
+        "roc_auc": 0.9410681158419142,
         "operating_point": {
-          "tp": 265,
-          "fp": 1282,
-          "fn": 453,
-          "tn": 381630,
-          "precision": 0.17129928894634777,
-          "recall": 0.36908077994428967,
-          "f1": 0.23399558498896247,
-          "threshold": 0.15558590128141522
+          "tp": 271,
+          "fp": 46,
+          "fn": 447,
+          "tn": 382866,
+          "precision": 0.8548895899053628,
+          "recall": 0.3774373259052925,
+          "f1": 0.523671497584541,
+          "threshold": 0.7754385471343994
         }
       }
     }
   ],
-  "best": "boosted_history",
+  "best": "context_matched",
   "recipient_novelty_only_test_ap": 0.01728042720996798,
   "test_by_recipient_history": {
     "seen": {
       "rows": 699085,
       "fraud": 1688,
-      "average_precision": 0.4265758523628175,
-      "roc_auc": 0.8815831856146559,
+      "average_precision": 0.24789106387909055,
+      "roc_auc": 0.9163729528844387,
       "operating_point": {
-        "tp": 655,
-        "fp": 506,
-        "fn": 1033,
-        "tn": 696891,
-        "precision": 0.5641688199827735,
-        "recall": 0.38803317535545023,
-        "f1": 0.4598104598104598,
-        "threshold": 0.4705411493778229
+        "tp": 971,
+        "fp": 32261,
+        "fn": 717,
+        "tn": 665136,
+        "precision": 0.029218825228695233,
+        "recall": 0.5752369668246445,
+        "f1": 0.05561282932416953,
+        "threshold": 0.7585790753364563
       }
     },
     "unseen": {
       "rows": 119429,
       "fraud": 2882,
-      "average_precision": 0.4788068941112592,
-      "roc_auc": 0.9333983447969307,
+      "average_precision": 0.4412137270266698,
+      "roc_auc": 0.9264170405214347,
       "operating_point": {
-        "tp": 824,
-        "fp": 97,
-        "fn": 2058,
-        "tn": 116450,
-        "precision": 0.8946796959826275,
-        "recall": 0.28591256072172105,
-        "f1": 0.4333420983434131,
-        "threshold": 0.4705411493778229
+        "tp": 1611,
+        "fp": 6249,
+        "fn": 1271,
+        "tn": 110298,
+        "precision": 0.20496183206106872,
+        "recall": 0.5589868147120055,
+        "f1": 0.29994414447961276,
+        "threshold": 0.7585790753364563
       }
     }
   },
-  "model_schema": "paysim-history-v1",
+  "model_schema": "paysim-history-v2",
   "features": [
     "is_transfer",
     "amount",
@@ -180,21 +212,27 @@
     "recipient_received_count_24h",
     "recipient_received_hours_since",
     "recipient_received_transfers",
-    "recipient_received_cash_outs"
+    "recipient_received_cash_outs",
+    "prior_hour_transactions",
+    "prior_three_hours_transactions",
+    "prior_day_same_hour_transactions",
+    "prior_day_same_hour_type_count",
+    "prior_day_same_hour_amount_ratio",
+    "recipient_prior_type_amount_ratio"
   ],
   "shap_sample_rows": 512,
   "global_shap": [
     {
       "feature": "is_transfer",
-      "mean_abs_shap": 0.0013243079515332192
+      "mean_abs_shap": 0.003508607694341135
     },
     {
       "feature": "amount",
-      "mean_abs_shap": 0.003058212456759679
+      "mean_abs_shap": 0.0023612690708386553
     },
     {
       "feature": "hour",
-      "mean_abs_shap": 0.0028544219917643592
+      "mean_abs_shap": 0.002135904076776822
     },
     {
       "feature": "sender_sent_count",
@@ -258,23 +296,47 @@
     },
     {
       "feature": "recipient_received_count",
-      "mean_abs_shap": 0.0005713278481172502
+      "mean_abs_shap": 0.0010274118515460847
     },
     {
       "feature": "recipient_received_count_24h",
-      "mean_abs_shap": 0.00010304717149424554
+      "mean_abs_shap": 8.922965823376466e-05
     },
     {
       "feature": "recipient_received_hours_since",
-      "mean_abs_shap": 0.0012663442792277362
+      "mean_abs_shap": 0.0016203886077137603
     },
     {
       "feature": "recipient_received_transfers",
-      "mean_abs_shap": 0.00026919897672885226
+      "mean_abs_shap": 0.0011012349683515194
     },
     {
       "feature": "recipient_received_cash_outs",
-      "mean_abs_shap": 0.0005522502997864377
+      "mean_abs_shap": 0.003037822815777765
+    },
+    {
+      "feature": "prior_hour_transactions",
+      "mean_abs_shap": 0.051863577959118445
+    },
+    {
+      "feature": "prior_three_hours_transactions",
+      "mean_abs_shap": 0.0005624848367948561
+    },
+    {
+      "feature": "prior_day_same_hour_transactions",
+      "mean_abs_shap": 0.002240605689754799
+    },
+    {
+      "feature": "prior_day_same_hour_type_count",
+      "mean_abs_shap": 0.0004683016601595189
+    },
+    {
+      "feature": "prior_day_same_hour_amount_ratio",
+      "mean_abs_shap": 0.0010081348339814615
+    },
+    {
+      "feature": "recipient_prior_type_amount_ratio",
+      "mean_abs_shap": 0.00043314468773177805
     }
   ]
 }
