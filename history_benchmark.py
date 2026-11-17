@@ -12,7 +12,6 @@ from sklearn.metrics import average_precision_score, precision_recall_curve, roc
 from config import CACHE, FEATURES, HISTORY_SCHEMA
 from experiments import INPUT_COLUMNS, SEED, TRAIN_END, VALIDATION_END, metrics, model_inputs
 from history_features import HISTORY_FEATURES, build_history
-from naive_bayes_benchmark import explain_benchmark, fit_benchmark
 from transaction_context import CONTEXT_FEATURES, build_context
 
 BASE_HISTORY_FEATURES = [*FEATURES, *HISTORY_FEATURES]
@@ -127,19 +126,6 @@ def run(csv_path, output, package=False):
     predictions = winner.predict_proba(x.loc[test, winner_features])[:, 1]
     best['test'] = summary(y_test, predictions, winner_threshold)
     best['test_at_half'] = metrics(y_test, predictions)
-    scaler, naive_bayes, filtering = fit_benchmark(x.loc[train], y_train)
-    nb_validation = naive_bayes.predict_proba(scaler.transform(x.loc[validation, FEATURES]))[:, 1]
-    nb_threshold = best_f1_threshold(y_validation, nb_validation)
-    nb_test_inputs = x.loc[test, FEATURES]
-    nb_scores = naive_bayes.predict_proba(scaler.transform(nb_test_inputs))[:, 1]
-    nb_case = np.argmin(np.where(y_test, np.abs(nb_scores - nb_threshold), np.inf))
-    result['naive_bayes'] = {
-        'label': 'Gaussian Naive Bayes',
-        **filtering, 'validation': summary(y_validation, nb_validation, nb_threshold),
-        'test': summary(y_test, nb_scores, nb_threshold),
-        'test_at_half': metrics(y_test, nb_scores),
-        'example': explain_benchmark(scaler, naive_bayes, x.loc[train], nb_test_inputs.iloc[[nb_case]]),
-    }
     history_test = x.loc[test]
     recipient_seen = (history_test.recipient_received_count + history_test.recipient_sent_count).gt(0)
     novelty = (~recipient_seen).to_numpy()

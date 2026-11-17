@@ -173,75 +173,6 @@
     }
   ],
   "best": "context_matched",
-  "naive_bayes": {
-    "label": "Gaussian Naive Bayes",
-    "train_rows_after_filter": 1454566,
-    "train_fraud_after_filter": 1733,
-    "validation": {
-      "average_precision": 0.009221774348682514,
-      "roc_auc": 0.8467958299007121,
-      "operating_point": {
-        "tp": 172,
-        "fp": 13579,
-        "fn": 546,
-        "tn": 369333,
-        "precision": 0.012508181223183769,
-        "recall": 0.2395543175487465,
-        "f1": 0.023774967171193585,
-        "threshold": 0.999999999999261
-      }
-    },
-    "test": {
-      "average_precision": 0.029985813358209143,
-      "roc_auc": 0.8413507732541281,
-      "operating_point": {
-        "tp": 978,
-        "fp": 20446,
-        "fn": 3592,
-        "tn": 793498,
-        "precision": 0.045649738610903656,
-        "recall": 0.21400437636761488,
-        "f1": 0.07524813418481188,
-        "threshold": 0.999999999999261
-      }
-    },
-    "test_at_half": {
-      "tp": 3764,
-      "fp": 175351,
-      "fn": 806,
-      "tn": 638593,
-      "precision": 0.021014432068782625,
-      "recall": 0.8236323851203501,
-      "f1": 0.04098320494324523,
-      "threshold": 0.5
-    },
-    "example": {
-      "txn_id": 5186919,
-      "model_score": 0.999999999999325,
-      "reference_score": 0.36447139215287866,
-      "prior_log_odds": 6.661338147750937e-16,
-      "features": [
-        {
-          "feature": "is_transfer",
-          "value": 1.0,
-          "log_odds_contribution": 2.4604042280918974,
-          "score_contribution": 0.17940024956301107
-        },
-        {
-          "feature": "amount",
-          "value": 1742012.06,
-          "log_odds_contribution": 20.99552122097399,
-          "score_contribution": 0.23324483833914517
-        },
-        {
-          "feature": "hour",
-          "value": 1.0,
-          "log_odds_contribution": 4.569299718334558,
-          "score_contribution": 0.22288351994429012
-        }
-      ]
-    }
-  },
   "recipient_novelty_only_test_ap": 0.01728042720996798,
   "test_by_recipient_history": {
     "seen": {
@@ -322,63 +253,63 @@
     },
     {
       "feature": "sender_sent_count",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_sent_count_24h",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_sent_hours_since",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_sent_transfers",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_sent_cash_outs",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_received_count",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_received_count_24h",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_received_hours_since",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_received_transfers",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "sender_received_cash_outs",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_sent_count",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_sent_count_24h",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_sent_hours_since",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_sent_transfers",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_sent_cash_outs",
-      "mean_abs_shap": 0.0
+      "mean_abs_shap": 0
     },
     {
       "feature": "recipient_received_count",
@@ -386,7 +317,7 @@
     },
     {
       "feature": "recipient_received_count_24h",
-      "mean_abs_shap": 6.72224682262362e-05
+      "mean_abs_shap": 0.0000672224682262362
     },
     {
       "feature": "recipient_received_hours_since",
@@ -410,7 +341,7 @@
     },
     {
       "feature": "recipient_latest_type_amount_ratio",
-      "mean_abs_shap": 8.021174069626755e-05
+      "mean_abs_shap": 0.00008021174069626755
     }
   ]
 }

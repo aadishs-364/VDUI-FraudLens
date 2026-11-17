@@ -70,11 +70,9 @@ The **New to this project?** guide explains synthetic data, simulation hours, un
 
 The model uses earlier account counts and recency. It also compares the current amount with the typical, largest, and most recent amounts of the same transaction type sent to the recipient. Account identifiers are used to join records. History comes from **strictly earlier simulation hours**.
 
-The [saved report](cloud/cache/history_benchmark.json) and the dashboard’s **Sampling results** compare the default model with the earlier account-history model, the three-input XGBoost, and Gaussian Naive Bayes. The recipient-amount model is selected by its lower average precision across two validation windows. The review cutoff maximizes F1 over the complete validation period.
+The [saved report](cloud/cache/history_benchmark.json) and the dashboard’s **Sampling results** compare the default model with the earlier account-history model and the three-input XGBoost baseline. The recipient-amount model is selected by its lower average precision across two validation windows. The review cutoff maximizes F1 over the complete validation period.
 
 On the same 818,514 later test transactions, recipient amount history raises average precision from **45.16% to 47.57%**. At the validation-selected cutoff of **40.29/100**, it catches **1,613 of 4,570** labelled frauds and raises **671** false alarms, for **70.62% precision** and **35.30% recall**.
-
-The Naive Bayes benchmark adapts [Chugh et al. (IEEE ICMI 2025)](https://ieeexplore.ieee.org/document/11141199). The paper uses balance fields, describes amount outlier filtering, normalization and class balancing, and leaves the Naive Bayes likelihood family unspecified. Our adaptation chooses Gaussian likelihoods, uses type, amount and simulated hour, and applies the IQR filter, standardization, and class balancing to training only. The saved example includes exact model contributions to log odds and exact SHAP contributions to the score.
 
 ## Course documents reviewed
 
