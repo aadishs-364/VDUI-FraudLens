@@ -95,7 +95,7 @@ export function dataGuide() {
         Amounts have no identified currency: we call them simulated units. A step is one simulated hour.</p></div>
       <div><h3>Which data am I seeing?</h3><p>The overview covers 6,362,620 transactions across five transaction types.
         Model explanations and performance use 818,514 later test transactions, never used to train the model,
-        covering account transfers and cash withdrawals. The account-history model also uses earlier activity by the sender and recipient. Filters apply to each view’s own scope.</p></div>
+        covering account transfers and cash withdrawals. The default model uses earlier account activity and compares amounts with the recipient’s earlier transactions of the same type. Filters apply to each view’s own scope.</p></div>
       <div><h3>What does the score mean?</h3><p>A score out of 100 expresses the model’s support for fraud.
         At or above the selected threshold, a transaction is flagged for review.
         A score of 90/100 is not a verified 90% chance of fraud. A flag can be wrong.</p></div>

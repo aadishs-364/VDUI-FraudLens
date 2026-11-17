@@ -5,6 +5,7 @@ displays scores out of 100 and contributions in score points, not probabilities.
 """
 
 from history_features import ACTIVITY_COLUMNS, NO_HISTORY, ROLES
+from transaction_context import NO_AMOUNT_REFERENCE
 
 MODEL_LABELS = {
     'history': 'Account-history boosted model',
@@ -38,6 +39,13 @@ HISTORY_CONTEXT = {f'{role}_{metric}': (ACTIVITY_SUBJECTS[role], metric)
 FEATURE_LABELS.update({feature: f'{subject} {ACTIVITY_LABELS[metric]}'
                        for feature, (subject, metric) in HISTORY_CONTEXT.items()})
 
+AMOUNT_COMPARISONS = {
+    'recipient_prior_type_amount_ratio': ('Amount vs. recipient’s typical amount', 'geometric mean of'),
+    'recipient_max_type_amount_ratio': ('Amount vs. recipient’s largest amount', 'maximum of'),
+    'recipient_latest_type_amount_ratio': ('Amount vs. recipient’s last active hour', 'median in the last active hour of'),
+}
+FEATURE_LABELS.update({feature: label for feature, (label, _) in AMOUNT_COMPARISONS.items()})
+
 
 def feature_context(feature, value):
     if feature in HISTORY_CONTEXT:
@@ -50,6 +58,13 @@ def feature_context(feature, value):
             display = f'{int(value):,}'
             observation = f'{subject} activity includes {display} {ACTIVITY_LABELS[metric]}.'
         description = 'Computed from transaction records before the scored simulation hour.'
+    elif feature in AMOUNT_COMPARISONS:
+        _, reference = AMOUNT_COMPARISONS[feature]
+        display = f'{value + 1:,.2f}×' if value != NO_AMOUNT_REFERENCE else 'No earlier amount'
+        observation = (f'The amount was {display} the reference from earlier transactions of this type.'
+                       if value != NO_AMOUNT_REFERENCE else 'The recipient had no earlier transactions of this type.')
+        description = (f'Compares the amount with the {reference} earlier same-type transactions sent to '
+                       'the recipient, using the log of each amount plus one.')
     elif feature == 'is_transfer':
         display = 'Account transfer' if value else 'Cash withdrawal'
         observation = f'The recorded type is {display.lower()}.'

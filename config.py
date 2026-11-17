@@ -12,4 +12,4 @@ MODEL_KEYS = ('weighted', 'upsampling', 'smote')
 DEFAULT_MODEL = MODEL_KEYS[0]
 MODEL_SCHEMA = 'paysim-no-balances-v1'
 HISTORY_MODEL = 'history'
-HISTORY_SCHEMA = 'paysim-history-v1'
+HISTORY_SCHEMA = 'paysim-history-v2'

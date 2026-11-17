@@ -7,14 +7,17 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
 
 from config import CACHE, FEATURES, HISTORY_SCHEMA
 from experiments import INPUT_COLUMNS, SEED, TRAIN_END, VALIDATION_END, metrics, model_inputs
 from history_features import HISTORY_FEATURES, build_history
+from naive_bayes_benchmark import explain_benchmark, fit_benchmark
+from transaction_context import CONTEXT_FEATURES, build_context
 
-ALL_FEATURES = [*FEATURES, *HISTORY_FEATURES]
+BASE_HISTORY_FEATURES = [*FEATURES, *HISTORY_FEATURES]
+SAVED_FEATURES = [*HISTORY_FEATURES, *CONTEXT_FEATURES]
+ALL_FEATURES = [*FEATURES, *SAVED_FEATURES]
 
 
 def dataset(csv_path, cache=CACHE):
@@ -29,7 +32,8 @@ def dataset(csv_path, cache=CACHE):
                                   check_dtype=False, check_index_type=False, check_categorical=False,
                                   check_exact=True)
     history = build_history(rows, targets)
-    return context, model_inputs(context).join(history, validate='one_to_one')[ALL_FEATURES]
+    additional = build_context(rows, targets)
+    return context, model_inputs(context).join([history, additional], how='left')[ALL_FEATURES]
 
 
 def best_f1_threshold(y, p):
@@ -63,7 +67,7 @@ def package_winner(cache, model, training_inputs, test_inputs, scores, report):
                      for name, importance in zip(sample.columns, np.abs(explanation.values).mean(axis=0))],
     )
     joblib.dump({'model': model, 'background': background}, cache / f'{HISTORY_SCHEMA}.joblib', compress=3)
-    history = test_inputs[list(HISTORY_FEATURES)].copy()
+    history = test_inputs[SAVED_FEATURES].copy()
     history['probability'] = scores
     history.rename_axis('txn_id').reset_index().to_parquet(cache / f'{HISTORY_SCHEMA}.parquet', index=False)
 
@@ -71,18 +75,19 @@ def package_winner(cache, model, training_inputs, test_inputs, scores, report):
 def candidates():
     from xgboost import XGBClassifier
 
-    xgb = dict(objective='binary:logistic', tree_method='hist', n_jobs=2, random_state=SEED,
-               n_estimators=220, learning_rate=.07, subsample=.9)
-    hgb = dict(learning_rate=.08, max_iter=200, early_stopping=False, random_state=SEED)
+    xgb = dict(objective='binary:logistic', tree_method='hist', n_jobs=4, random_state=SEED, subsample=.9)
+    baseline = dict(n_estimators=220, learning_rate=.07, max_depth=5, min_child_weight=4)
     return [
         ('boosted_basic', 'XGBoost, three original inputs', FEATURES,
-         XGBClassifier(**xgb, max_depth=5, min_child_weight=4)),
-        ('boosted_history', 'XGBoost, earlier account activity', ALL_FEATURES,
-         XGBClassifier(**xgb, max_depth=5, min_child_weight=4)),
-        ('boosted_history_weighted', 'Weighted XGBoost, earlier account activity', ALL_FEATURES,
-         XGBClassifier(**xgb, max_depth=5, min_child_weight=4, scale_pos_weight=8)),
-        ('hist_history', 'Histogram gradient boosting, earlier account activity', ALL_FEATURES,
-         HistGradientBoostingClassifier(**hgb, max_leaf_nodes=31, min_samples_leaf=35)),
+         XGBClassifier(**xgb, **baseline)),
+        ('boosted_history', 'XGBoost, account activity counts and recency', BASE_HISTORY_FEATURES,
+         XGBClassifier(**xgb, **baseline)),
+        ('context_matched', 'XGBoost with recipient amount history', ALL_FEATURES,
+         XGBClassifier(**xgb, **baseline)),
+        ('context_fine', 'XGBoost with recipient amount history and finer splits', ALL_FEATURES,
+         XGBClassifier(**xgb, n_estimators=250, learning_rate=.06, max_depth=5, min_child_weight=4, max_bin=768)),
+        ('context_shallow', 'Shallower XGBoost with recipient amount history', ALL_FEATURES,
+         XGBClassifier(**xgb, n_estimators=270, learning_rate=.055, max_depth=4, min_child_weight=2, max_bin=512)),
     ]
 
 
@@ -97,7 +102,7 @@ def run(csv_path, output, package=False):
     result = dict(train_rows=int(train.sum()), train_fraud=int(y_train.sum()), validation_rows=int(validation.sum()),
                   validation_fraud=int(y_validation.sum()), test_rows=int(test.sum()), test_fraud=int(y_test.sum()),
                   train_max_step=TRAIN_END, validation_max_step=VALIDATION_END,
-                  note='Each history input uses events from hours strictly earlier than its scoring hour.',
+                  note='Each historical input uses events from hours strictly earlier than its scoring hour.',
                   candidates=[])
     for key, label, features, model in candidates():
         start = time.monotonic()
@@ -105,20 +110,36 @@ def run(csv_path, output, package=False):
         p = model.predict_proba(x.loc[validation, features])[:, 1]
         threshold = best_f1_threshold(y_validation, p)
         candidate = dict(key=key, label=label, validation=summary(y_validation, p, threshold))
+        earlier_half = rows.step[validation].le((TRAIN_END + VALIDATION_END) // 2)
+        candidate['validation_ap_by_half'] = [
+            float(average_precision_score(y_validation[period], p[period])) for period in (earlier_half, ~earlier_half)
+        ]
         result['candidates'].append(candidate)
         print(f"{label}: validation AP {candidate['validation']['average_precision']:.5f} "
               f"in {time.monotonic() - start:.1f}s", flush=True)
-        if key == 'boosted_basic':
+        if features != ALL_FEATURES:
             candidate['test'] = summary(y_test, model.predict_proba(x.loc[test, features])[:, 1], threshold)
         else:
-            # Keep the selection based on validation; test the selected model once.
-            if 'best' not in result or candidate['validation']['average_precision'] > best['validation']['average_precision']:
+            if 'best' not in result or min(candidate['validation_ap_by_half']) > min(best['validation_ap_by_half']):
                 result['best'] = key
                 best, winner, winner_features, winner_threshold = candidate, model, features, threshold
 
     predictions = winner.predict_proba(x.loc[test, winner_features])[:, 1]
     best['test'] = summary(y_test, predictions, winner_threshold)
     best['test_at_half'] = metrics(y_test, predictions)
+    scaler, naive_bayes, filtering = fit_benchmark(x.loc[train], y_train)
+    nb_validation = naive_bayes.predict_proba(scaler.transform(x.loc[validation, FEATURES]))[:, 1]
+    nb_threshold = best_f1_threshold(y_validation, nb_validation)
+    nb_test_inputs = x.loc[test, FEATURES]
+    nb_scores = naive_bayes.predict_proba(scaler.transform(nb_test_inputs))[:, 1]
+    nb_case = np.argmin(np.where(y_test, np.abs(nb_scores - nb_threshold), np.inf))
+    result['naive_bayes'] = {
+        'label': 'Gaussian Naive Bayes',
+        **filtering, 'validation': summary(y_validation, nb_validation, nb_threshold),
+        'test': summary(y_test, nb_scores, nb_threshold),
+        'test_at_half': metrics(y_test, nb_scores),
+        'example': explain_benchmark(scaler, naive_bayes, x.loc[train], nb_test_inputs.iloc[[nb_case]]),
+    }
     history_test = x.loc[test]
     recipient_seen = (history_test.recipient_received_count + history_test.recipient_sent_count).gt(0)
     novelty = (~recipient_seen).to_numpy()
