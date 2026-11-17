@@ -58,7 +58,8 @@ def load_rows(csv_path, cache):
     supplied_test = rows.loc[rows.step.gt(VALIDATION_END)].set_index('txn_id').sort_index()
     saved_test = test.set_index('txn_id').sort_index()
     pd.testing.assert_frame_equal(supplied_test[INPUT_COLUMNS], saved_test[INPUT_COLUMNS],
-                                  check_dtype=False, check_categorical=False, check_exact=True)
+                                  check_dtype=False, check_index_type=False,
+                                  check_categorical=False, check_exact=True)
     if (past.txn_id.duplicated().any() or test.txn_id.duplicated().any()
             or past.txn_id.isin(test.txn_id).any()):
         raise ValueError('Expected unique transaction IDs across chronological partitions.')

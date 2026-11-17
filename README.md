@@ -1,6 +1,6 @@
 # FraudLens — interactive VDUI research workspace
 
-A working HTML/CSS/JavaScript frontend served by a Python FastAPI backend, using the team's actual PaySim data, model outputs, SHAP explanations, anomaly flags, and Power BI artifacts.
+A working HTML/CSS/JavaScript frontend served by a Python FastAPI backend, using PaySim data, balance-free fraud scores, SHAP explanations, and an archived Power BI report.
 
 ## Open it
 
@@ -12,7 +12,7 @@ Anyone with the link can explore it; no sign-in is needed to view. It runs on Re
 
 Double-click **Start_Dashboard.cmd**, then visit **http://127.0.0.1:8765**. Keep its terminal open.
 
-On another laptop, install Python 3.12 and run **Setup.cmd** once. Place the original `VDUI_Fraud_Project` in Downloads, or set `VDUI_SOURCE` to its absolute directory before setup/start. The app reads that project and writes its own caches; it does not rewrite the existing PBIX.
+Install Python 3.12 and run **Setup.cmd** once. The launcher uses the checked-in model bundle and report archive by default.
 
 ## Deployment
 
@@ -42,15 +42,15 @@ Never commit `DATABASE_URL` or `ADMIN_TOKEN`; local copies live in the git-ignor
 
 1. **Overview:** exact full-population totals, hourly fraud amounts and 24-hour moving average, linked transaction-type filters, computed narrative, model selector, threshold control and confusion matrix.
 2. **Explain predictions:** guided real examples of a strong fraud signal, a borderline flag, missed fraud, a false alarm and clear legitimate activity. Compare two explanations with a common bar scale. Each explanation separates the model decision from the known simulation label, describes recorded feature values in plain language, and shows signed SHAP contributions in score points. Missing example types are shown as unavailable rather than fabricated.
-3. **Browse transactions:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, false alarms, and Isolation Forest anomalies. Explain opens the same checked explanation component for any transaction and the selected model/threshold.
+3. **Browse transactions:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, and false alarms. Explain opens the same checked explanation component for any transaction and the selected model/threshold.
 4. **Sampling results:** read-only class-weighted baseline / random oversampling / SMOTE-NC comparison. Shows saved training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds. No training button or browser training endpoint is provided.
-5. **Model performance:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, original global SHAP and archived EDA figures. Undefined daily rates are gaps rather than false zeroes.
-6. **Power BI report:** original PDF snapshot, PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
+5. **Model performance:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, global SHAP for the selected model and archived EDA figures. Undefined daily rates are gaps rather than false zeroes.
+6. **Power BI report:** archived PDF snapshot and historical PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
 7. **Project details:** Unit 1/4 mapping, course source links, rubric checklist, and persistent reviewer evidence for Munzner's four nested levels.
 
 ### Explainability walkthrough
 
-Open **Explain predictions** (or `/#explain`). At the original model's default threshold of 50/100, the examples include an actual fraud scoring about 99/100, a borderline fraud flag at 50.77/100, missed fraud at 48.78/100, and a legitimate false alarm at 75.99/100. These are actual saved test records, not illustrative scores or synthesized transactions. Examples update with the model, threshold and applied filters.
+Open **Explain predictions** (or `/#explain`) to compare selected held-out transactions with known simulation labels. Change the model, cutoff or filters to refresh the examples. An example is unavailable when no test row meets its criteria.
 
 The reference score plus all positive and negative SHAP contributions reproduces the model output. A +10 contribution means ten model-score points, not money or a guaranteed probability increase. The reference is the model's SHAP baseline, not population fraud prevalence. “Near threshold” means within ten score points of the selected review cutoff; it describes decision sensitivity rather than calibrated confidence. Changing the cutoff changes the flag but leaves the model's explanation unchanged for the same transaction.
 
@@ -58,29 +58,13 @@ The **New to this project?** guide explains synthetic data, simulation hours, un
 
 ## Data and methodology
 
-- Dataset: **6,362,620** PaySim transactions, **8,213** labelled fraud cases; simulation steps 1–743. Currency is unspecified; amounts are not asserted to be rupees.
-- Full original training period: steps ≤323, 1,951,895 TRANSFER/CASH_OUT rows.
-- Untouched original test period: steps 324–743, **818,514 rows**, **4,570 fraud**.
-- The original Power BI CSV is an enriched 80,000-row sample, retaining every test fraud and sampling legitimate transactions. Its unweighted prevalence is unsuitable as a population KPI. This app uses full underlying data instead.
-- New experiment training: steps ≤260, stratified random cap of 160,000 rows, 298 fraud; validation steps 261–323 (383,630 rows); identical original test period for all methods.
-- Scale numeric primitives with training statistics. Treat type and hour as categorical in SMOTE-NC. Recompute derived balance errors afterwards. Target minority/majority ratio 0.1. Do not synthesize validation or test data.
-- All new experiments use the same 60-tree Random Forest settings. Only the weighted baseline has class weights; oversampled methods do not double-compensate with weights.
-- Select the maximum-F1 threshold on validation, freeze it, then score the test set. The UI threshold is for exploration; do not choose it by maximising displayed test performance and report that as unbiased evaluation.
-- Compare sampling methods against the **new weighted baseline**, not the original RF trained on substantially more data.
-
-## Results from this machine
-
-At threshold 0.5, on the same complete future test period:
-
-| New method | Precision | Recall | False alarms | Missed fraud |
-|---|---:|---:|---:|---:|
-| Class-weighted RF | 99.8685% | 99.7155% | 6 | 13 |
-| Random oversampling | 99.8904% | 99.6937% | 5 | 14 |
-| SMOTE-NC | 98.0840% | 99.6937% | 89 | 14 |
-
-SMOTE did **not** improve this run. Retain that finding honestly. Results are dataset/seed/model specific, and PaySim's simulated fraud patterns and post-transaction balance fields make it easier than operational fraud detection. New experiment results and thresholds live in `cache/experiments.json`.
-
-The original model's archived scores give 4,562 TP, 1 FP, 8 FN, and 813,943 TN at 0.5. The runtime is pinned to scikit-learn 1.9.0, matching the original saved estimator. Its explanation endpoint also verifies the model output against the saved transaction score and verifies SHAP additivity before returning an explanation. Lab models are trained under the same runtime.
+- PaySim contains **6,362,620** synthetic transactions and **8,213** labelled fraud cases. The dashboard reports amounts in PaySim units.
+- Active fraud models use **transaction type, amount, and simulated hour of day**. They exclude all account balances, computed discrepancies, account IDs, and the simulator’s fraud flag.
+- PaySim v1 clips legitimate sender balances at zero and generates fraud attempts that try to empty accounts. Balance fields can expose those rules or show that the simulator cancelled a transfer. The [PaySim data card](https://www.kaggle.com/ealaxi/paysim1/metadata) advises excluding the four balance columns.
+- Training uses steps **1–260** with a stratified cap of **160,000** rows. Validation uses steps **261–323** and selects each method’s maximum-F1 cutoff. The complete future test period uses steps **324–743**, with **818,514** transfer and cash-out rows including **4,570** labelled frauds.
+- The three 60-tree Random Forests share the same training rows and hyperparameters. Class weighting uses the original training rows. Random oversampling repeats frauds, and SMOTE-NC creates fraud examples from numeric amounts while keeping type and hour categorical. Both target one fraud per ten legitimate examples. Sampling and the SMOTE amount scaler use training rows only.
+- The **Sampling results** view displays saved average precision and test results at both a common 50/100 score and the validation-selected cutoff. Dashboard cutoff changes are exploratory.
+- The archived Power BI, CSV, slides, and original figures describe the earlier balance-based analysis. The Power BI CSV retains all test frauds and samples legitimate records. Use the web dashboard and its filtered score export for the current evaluation.
 
 ## Course documents reviewed
 
@@ -92,25 +76,34 @@ The screenshots are reference material. The grading image describes submissions 
 
 ## Important boundaries
 
-- This is **post-transaction review**, because new balances are features; it is not a pre-payment fraud blocker.
-- SHAP explains model behaviour, not causal mechanisms. Correlated balance features share attribution.
-- Archived global SHAP uses a balanced 400-row sample, not population-weighted importance; its panel remains on the original RF and is labelled accordingly.
-- Anomaly ≠ fraud. Temporal errors ≠ a formal drift test. Transaction-type comparisons ≠ demographic fairness certification.
+- This is an evaluation on one synthetic dataset. The inputs are available before the balance changes, and real-world performance remains unmeasured.
+- SHAP attributes a simulation model’s score to its three inputs.
+- Global SHAP uses the same fixed, uniformly sampled 2,000 held-out transactions for all three models.
+- The earlier Isolation Forest flags remain in the archived artifacts. Temporal and transaction-type comparisons describe test errors.
 - The narrative is a deterministic data summary, not an LLM output. No LLM API or credentials are needed.
 - The hosted site is read-only for visitors; only the admin token can save. There are no user accounts. Human-review notes are evidence, not fabricated validation.
-- Training is an offline maintenance task only: run `python experiments.py` locally, then `python package_cloud.py` to package refreshed artifacts. The website never starts training, including when run locally. Restart the server after replacing model artifacts so cached scores and explanations are reloaded.
+- Run model training offline and restart the server after replacing the model bundle.
 - LIME, counterfactuals, formal drift detection and all remaining syllabus topics are not claimed as implemented.
 
-## Reproduce / test
+## Reproduce and test
 
-```powershell
-.venv\Scripts\python prepare.py
-.venv\Scripts\python experiments.py
-.venv\Scripts\python -m pytest tests -q
-.venv\Scripts\python -m uvicorn server:app --host 127.0.0.1 --port 8765
+From the repository root with Python 3.12 and dependencies installed:
+
+```bash
+export VDUI_SOURCE=cloud/source VDUI_CACHE=cloud/cache
+python -m pytest -q
+python -m uvicorn server:app --host 127.0.0.1 --port 8765
 ```
 
-After regenerating caches, restart the web server to reload cached data and explanations. Tests check full counts, filters and filtered exports, threshold behaviour, untouched test membership, resampling ratios, balance identities, local explanation additivity for all models, honest case selection, threshold-independent SHAP contributions, absence of browser training, invalid embed URLs, and artifact routes.
+To rebuild the checked-in models from the original PaySim CSV or a ZIP containing that CSV:
+
+```bash
+export VDUI_SOURCE=cloud/source VDUI_CACHE=cloud/cache
+python experiments.py --paysim-csv /path/to/PS_20174392719_1491204439457_log.csv
+python -m pytest -q
+```
+
+The trainer checks the test IDs, amounts, types, hours, and labels against the existing test cache before replacing scores. For a separate checkout of the original project, set `VDUI_SOURCE` to its directory and `VDUI_CACHE` to a local cache, run `prepare.py`, then run `experiments.py` using its processed parquet. Run `package_cloud.py` from those same environment settings to copy the refreshed bundle into `cloud/`.
 
 ## Code map
 

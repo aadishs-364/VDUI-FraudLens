@@ -84,7 +84,8 @@ def model_report():
     path = CACHE/'experiments.json'
     if path.is_file():
         report = json.loads(path.read_text())
-        if report.get('model_schema') == MODEL_SCHEMA and report.get('features') == FEATURES:
+        if (report.get('model_schema') == MODEL_SCHEMA and report.get('features') == FEATURES
+                and [row['key'] for row in report.get('models', [])] == list(MODEL_KEYS)):
             return report
     raise HTTPException(503, 'The balance-free model bundle is missing. Run python experiments.py.')
 
@@ -139,8 +140,9 @@ def evaluation(model:Model=DEFAULT_MODEL, threshold:float=Query(.5,ge=0,le=1),ki
     result = metrics(y,p,threshold)
     result.update(rows=len(df),fraud=int(y.sum()),amount_caught=float(df.loc[(p>=threshold)&(y==1),'amount'].sum()))
     calibration=[]
-    for lo in np.arange(0,1,.1):
-        mask = (p>=lo)&(p<(lo+.1) if lo<.89 else p<=1)
+    boundaries = np.linspace(0, 1, 11)
+    for lo, hi in zip(boundaries[:-1], boundaries[1:]):
+        mask = (p >= lo) & (p < hi if hi < 1 else p <= hi)
         if mask.sum():
             observed=float(y[mask].mean()); n=int(mask.sum()); z=1.96
             center=(observed+z*z/(2*n))/(1+z*z/n)

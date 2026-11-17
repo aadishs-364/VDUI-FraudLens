@@ -1,4 +1,6 @@
-# Verification — 16 November 2026
+# Historical verification — 16 November 2026
+
+This record describes the archived balance-based release. See the README and current automated tests for the balance-free models.
 
 ## Automated checks
 
