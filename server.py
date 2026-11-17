@@ -117,7 +117,9 @@ def records(df):
 @app.get('/api/meta')
 def meta():
     report = model_report()
-    return {**data()[2], 'models': list(MODEL_KEYS), 'features': report['features']}
+    split = {key: report[key] for key in ('train_rows', 'train_max_step', 'validation_rows',
+                                         'validation_min_step', 'validation_max_step')}
+    return {**data()[2], **split, 'models': list(MODEL_KEYS), 'features': report['features']}
 
 @app.get('/api/overview')
 def overview(kind:Kind='ALL', start:int=Query(1,ge=1,le=743), end:int=Query(743,ge=1,le=743)):
