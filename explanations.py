@@ -4,7 +4,10 @@ Scores and SHAP values stay in their original 0..1 units in the API. The UI
 displays scores out of 100 and contributions in score points, not probabilities.
 """
 
+from history_features import ACTIVITY_COLUMNS, NO_HISTORY, ROLES
+
 MODEL_LABELS = {
+    'history': 'Account-history boosted model',
     'weighted': 'Class-weighted Random Forest',
     'upsampling': 'Random oversampling Random Forest',
     'smote': 'SMOTE-NC Random Forest',
@@ -17,8 +20,37 @@ FEATURE_LABELS = {
 }
 
 
+ACTIVITY_SUBJECTS = {
+    'sender_sent': 'Sender outgoing',
+    'sender_received': 'Sender incoming',
+    'recipient_sent': 'Recipient outgoing',
+    'recipient_received': 'Recipient incoming',
+}
+ACTIVITY_LABELS = {
+    'count': 'transactions',
+    'count_24h': 'transactions in prior 24 hours',
+    'hours_since': 'hours since last transaction',
+    'transfers': 'transfers',
+    'cash_outs': 'cash-outs',
+}
+HISTORY_CONTEXT = {f'{role}_{metric}': (ACTIVITY_SUBJECTS[role], metric)
+                   for role, _, _ in ROLES for metric in ACTIVITY_COLUMNS}
+FEATURE_LABELS.update({feature: f'{subject} {ACTIVITY_LABELS[metric]}'
+                       for feature, (subject, metric) in HISTORY_CONTEXT.items()})
+
+
 def feature_context(feature, value):
-    if feature == 'is_transfer':
+    if feature in HISTORY_CONTEXT:
+        subject, metric = HISTORY_CONTEXT[feature]
+        if metric == 'hours_since':
+            display = 'No earlier record' if value == NO_HISTORY else f'{int(value):,} h'
+            observation = (f'{subject} activity has no earlier record.' if value == NO_HISTORY
+                           else f'The last {subject.lower()} transaction was {display} earlier.')
+        else:
+            display = f'{int(value):,}'
+            observation = f'{subject} activity includes {display} {ACTIVITY_LABELS[metric]}.'
+        description = 'Computed from transaction records before the scored simulation hour.'
+    elif feature == 'is_transfer':
         display = 'Account transfer' if value else 'Cash withdrawal'
         observation = f'The recorded type is {display.lower()}.'
         description = 'The two supported PaySim transaction types.'

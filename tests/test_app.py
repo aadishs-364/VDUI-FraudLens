@@ -7,8 +7,10 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from server import app, get_model, scored
-from config import CACHE, DEFAULT_MODEL, FEATURES, MODEL_KEYS, MODEL_SCHEMA
+from config import CACHE, DEFAULT_MODEL, FEATURES, HISTORY_MODEL, HISTORY_SCHEMA, MODEL_KEYS, MODEL_SCHEMA
 from experiments import metrics, model_inputs
+from history_benchmark import ALL_FEATURES
+from history_features import HISTORY_FEATURES
 
 c=TestClient(app)
 
@@ -63,7 +65,7 @@ def test_sampling_splits_and_results():
     assert report['test_resampled'] is False
     assert report['model_schema'] == MODEL_SCHEMA
     assert report['features'] == FEATURES
-    assert c.get('/api/meta').json()['models'] == list(MODEL_KEYS)
+    assert c.get('/api/meta').json()['models'] == [HISTORY_MODEL, *MODEL_KEYS]
     assert c.get('/api/evaluation?model=original').status_code == 422
     for m in report['models']:
         df=scored(m['key'])
@@ -99,6 +101,43 @@ def test_local_explanation_additivity(model):
     assert abs(e['base']+sum(v['impact'] for v in e['contributions'])-e['probability'])<1e-5
     assert abs(e['probability']-row['fraud_probability'])<.00011
     assert {row['feature'] for row in e['contributions']} == set(FEATURES)
+
+def test_history_model_preserves_the_holdout_and_uses_validation_cutoff():
+    report = c.get('/api/history-benchmark').json()
+    meta = c.get('/api/meta').json()
+    assert meta['default_model'] == HISTORY_MODEL
+    assert report['features'] == ALL_FEATURES
+    winner = next(row for row in report['candidates'] if row['key'] == report['best'])
+    threshold = winner['validation']['operating_point']['threshold']
+    assert meta['model_thresholds'][HISTORY_MODEL] == threshold
+    evaluation = c.get('/api/evaluation?model=history').json()
+    assert evaluation['rows'] == 818514 and evaluation['fraud'] == 4570
+    assert evaluation['threshold'] == threshold
+    for key in ('tp', 'fp', 'fn', 'tn'):
+        assert evaluation[key] == winner['test']['operating_point'][key]
+    scored_rows = scored(HISTORY_MODEL)
+    stored = pd.read_parquet(CACHE/f'{HISTORY_SCHEMA}.parquet').set_index('txn_id')
+    assert set(stored.columns) == {*HISTORY_FEATURES, 'probability'}
+    sample = scored_rows.sample(512, random_state=42)
+    x = model_inputs(sample).join(stored[list(HISTORY_FEATURES)], on='txn_id')[ALL_FEATURES]
+    model = get_model(HISTORY_MODEL)
+    assert list(model.feature_names_in_) == ALL_FEATURES
+    np.testing.assert_allclose(model.predict_proba(x)[:, 1], sample.fraud_probability, atol=1e-9, rtol=0)
+    global_shap = c.get('/api/global?model=history').json()
+    assert {row['feature'] for row in global_shap['rows']} == set(ALL_FEATURES)
+
+
+def test_history_explanation_reproduces_the_stored_score_and_decision():
+    row = c.get('/api/transactions?model=history').json()['rows'][0]
+    response = c.get(f"/api/explain/{row['txn_id']}?model=history")
+    assert response.status_code == 200, response.text
+    explanation = response.json()
+    assert explanation['assessment']['flagged'] is True
+    assert {row['feature'] for row in explanation['contributions']} == set(ALL_FEATURES)
+    assert abs(explanation['base'] + sum(row['impact'] for row in explanation['contributions'])
+               - explanation['probability']) < 1e-5
+    assert abs(explanation['recorded_score'] - row['fraud_probability']) < 1e-9
+
 
 def test_invalid_embed_and_cross_origin():
     assert c.post('/api/powerbi',json={'embed_url':'https://evil.test/reportEmbed'}).status_code==422

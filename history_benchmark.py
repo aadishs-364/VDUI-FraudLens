@@ -4,12 +4,13 @@ import json
 import time
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
 
-from config import CACHE, FEATURES
+from config import CACHE, FEATURES, HISTORY_SCHEMA
 from experiments import INPUT_COLUMNS, SEED, TRAIN_END, VALIDATION_END, metrics, model_inputs
 from history_features import HISTORY_FEATURES, build_history
 
@@ -42,6 +43,31 @@ def summary(y, scores, threshold):
                 roc_auc=float(roc_auc_score(y, scores)), operating_point=metrics(y, scores, threshold))
 
 
+def probability_explainer(model, background):
+    import shap
+
+    return shap.TreeExplainer(model, data=background, model_output='probability',
+                              feature_perturbation='interventional')
+
+
+def package_winner(cache, model, training_inputs, test_inputs, scores, report):
+    background = training_inputs.sample(n=min(64, len(training_inputs)), random_state=SEED)
+    sample = test_inputs.sample(n=min(512, len(test_inputs)), random_state=SEED)
+    explanation = probability_explainer(model, background)(sample)
+    predicted = model.predict_proba(sample)[:, 1]
+    if not np.allclose(explanation.base_values + explanation.values.sum(axis=1), predicted, atol=1e-6):
+        raise ValueError('History SHAP contributions do not reproduce the model scores.')
+    report.update(
+        model_schema=HISTORY_SCHEMA, features=list(test_inputs.columns), shap_sample_rows=len(sample),
+        global_shap=[{'feature': name, 'mean_abs_shap': float(importance)}
+                     for name, importance in zip(sample.columns, np.abs(explanation.values).mean(axis=0))],
+    )
+    joblib.dump({'model': model, 'background': background}, cache / f'{HISTORY_SCHEMA}.joblib', compress=3)
+    history = test_inputs[list(HISTORY_FEATURES)].copy()
+    history['probability'] = scores
+    history.rename_axis('txn_id').reset_index().to_parquet(cache / f'{HISTORY_SCHEMA}.parquet', index=False)
+
+
 def candidates():
     from xgboost import XGBClassifier
 
@@ -60,7 +86,7 @@ def candidates():
     ]
 
 
-def run(csv_path, output):
+def run(csv_path, output, package=False):
     rows, x = dataset(csv_path)
     train = rows.step.le(TRAIN_END)
     validation = rows.step.gt(TRAIN_END) & rows.step.le(VALIDATION_END)
@@ -103,6 +129,9 @@ def run(csv_path, output):
         result['test_by_recipient_history'][key] = dict(rows=int(group.sum()), fraud=int(subset.sum()),
                                                         **(summary(subset, predictions[group], winner_threshold)
                                                            if subset.nunique() > 1 else {}))
+    if package:
+        package_winner(CACHE, winner, x.loc[train, winner_features], x.loc[test, winner_features],
+                       predictions, result)
     output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(result, indent=2), flush=True)
     return winner, x, rows, result
@@ -112,5 +141,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--paysim-csv', required=True, type=Path)
     parser.add_argument('--output', default=Path('history_results.json'), type=Path)
+    parser.add_argument('--package', action='store_true', help='Write the verified winner for dashboard serving.')
     args = parser.parse_args()
-    run(args.paysim_csv, args.output)
+    run(args.paysim_csv, args.output, package=args.package)

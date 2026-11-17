@@ -2,7 +2,7 @@
 import json
 import shutil
 
-from config import CACHE, MODEL_KEYS, MODEL_SCHEMA, ROOT, SOURCE
+from config import CACHE, HISTORY_SCHEMA, MODEL_KEYS, MODEL_SCHEMA, ROOT, SOURCE
 
 
 def copy(source, target):
@@ -13,7 +13,8 @@ def copy(source, target):
 
 if __name__ == '__main__':
     destination = ROOT / 'cloud'
-    bundle = ['aggregate.parquet', 'test.parquet', 'metadata.json', 'experiments.json']
+    bundle = ['aggregate.parquet', 'test.parquet', 'metadata.json', 'experiments.json',
+              'history_benchmark.json', f'{HISTORY_SCHEMA}.joblib', f'{HISTORY_SCHEMA}.parquet']
     for model in MODEL_KEYS:
         bundle.extend([f'{MODEL_SCHEMA}-{model}.joblib', f'{MODEL_SCHEMA}-{model}_scores.parquet'])
     for name in bundle:

@@ -43,7 +43,7 @@ Never commit `DATABASE_URL` or `ADMIN_TOKEN`; local copies live in the git-ignor
 1. **Overview:** exact full-population totals, hourly fraud amounts and 24-hour moving average, linked transaction-type filters, computed narrative, model selector, threshold control and confusion matrix.
 2. **Explain predictions:** guided real examples of a strong fraud signal, a borderline flag, missed fraud, a false alarm and clear legitimate activity. Compare two explanations with a common bar scale. Each explanation separates the model decision from the known simulation label, describes recorded feature values in plain language, and shows signed SHAP contributions in score points. Missing example types are shown as unavailable rather than fabricated.
 3. **Browse transactions:** searchable, paginated held-out transactions; queues for flagged cases, missed fraud, and false alarms. Explain opens the same checked explanation component for any transaction and the selected model/threshold.
-4. **Sampling results:** read-only class-weighted baseline / random oversampling / SMOTE-NC comparison. Shows saved training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds. No training button or browser training endpoint is provided.
+4. **Sampling results:** Account-history boosting benchmark plus the class-weighted baseline, random oversampling, and SMOTE-NC comparison. Shows saved training sizes, average precision, precision, recall, FP/FN, timings, and validation-selected thresholds. No training button or browser training endpoint is provided.
 5. **Model performance:** calibration with 95% Wilson intervals on binned observed rates, temporal and transaction-type error comparisons, global SHAP for the selected model and archived EDA figures. Undefined daily rates are gaps rather than false zeroes.
 6. **Power BI report:** archived PDF snapshot and historical PBIX/CSV downloads, and a configurable secure Power BI iframe. Live embedding requires a report published to Power BI Service and the viewer's Microsoft permissions/licensing. Until configured, the original PDF is visibly labelled static. Web filters and embedded report slicers are independent.
 7. **Project details:** Unit 1/4 mapping, course source links, rubric checklist, and persistent reviewer evidence for Munzner's four nested levels.
@@ -59,12 +59,18 @@ The **New to this project?** guide explains synthetic data, simulation hours, un
 ## Data and methodology
 
 - PaySim contains **6,362,620** synthetic transactions and **8,213** labelled fraud cases. The dashboard reports amounts in PaySim units.
-- Active fraud models use **transaction type, amount, and simulated hour of day**. They exclude all account balances, computed discrepancies, account IDs, and the simulator’s fraud flag.
+- The default account-history XGBoost model uses transaction type, amount, simulated hour of day, and earlier account activity. All models exclude current and past balances, computed discrepancies, raw account IDs, and the simulator’s fraud flag.
 - PaySim v1 clips legitimate sender balances at zero and generates fraud attempts that try to empty accounts. Balance fields can expose those rules or show that the simulator cancelled a transfer. The [PaySim data card](https://www.kaggle.com/ealaxi/paysim1/metadata) advises excluding the four balance columns.
-- Training uses steps **1–260** with a stratified cap of **160,000** rows. Validation uses steps **261–323** and selects each method’s maximum-F1 cutoff. The complete future test period uses steps **324–743**, with **818,514** transfer and cash-out rows including **4,570** labelled frauds.
+- Training uses steps **1–260**. The account-history benchmarks use all **1,568,265** earlier eligible rows and the three sampling comparisons use a stratified cap of **160,000** rows. Validation uses steps **261–323** and selects each method’s maximum-F1 cutoff. The complete future test period uses steps **324–743**, with **818,514** transfer and cash-out rows including **4,570** labelled frauds.
 - The three 60-tree Random Forests share the same training rows and hyperparameters. Class weighting uses the original training rows. Random oversampling repeats frauds, and SMOTE-NC creates fraud examples from numeric amounts while keeping type and hour categorical. Both target one fraud per ten legitimate examples. Sampling and the SMOTE amount scaler use training rows only.
 - The **Sampling results** view displays saved average precision and test results at both a common 50/100 score and the validation-selected cutoff. Dashboard cutoff changes are exploratory.
 - The archived Power BI, CSV, slides, and original figures describe the earlier balance-based analysis. The Power BI CSV retains all test frauds and samples legitimate records. Use the web dashboard and its filtered score export for the current evaluation.
+
+### Account-history benchmark
+
+The history model uses counts of previous incoming and outgoing transactions, counts in the prior 24 hours, recency, and counts of past transfers and cash-outs for both accounts. Account identifiers are used only to join records. History includes events from **strictly earlier simulation hours** across all transaction types. Raw account IDs, same-hour events, historical amounts, and balances are excluded from the packaged history features.
+
+The account-history model was selected by validation average precision. On the original held-out period it reached **45.16% average precision**, versus **37.77%** for XGBoost with only the original three inputs and **17.41%** for the preceding class-weighted forest. At the history model’s validation-selected cutoff of **47.05/100**, the test precision is **71.04%** and recall is **32.36%**. The dashboard starts with this cutoff for the history model. These are measurements on PaySim.
 
 ## Course documents reviewed
 
@@ -77,8 +83,8 @@ The screenshots are reference material. The grading image describes submissions 
 ## Important boundaries
 
 - This is an evaluation on one synthetic dataset. The inputs are available before the balance changes, and real-world performance remains unmeasured.
-- SHAP attributes a simulation model’s score to its three inputs.
-- Global SHAP uses the same fixed, uniformly sampled 2,000 held-out transactions for all three models.
+- SHAP attributes a simulation model’s score to the recorded inputs it used.
+- Global SHAP uses a fixed held-out sample of 2,000 transactions for the three sampling models and 512 transactions for the account-history model.
 - The earlier Isolation Forest flags remain in the archived artifacts. Temporal and transaction-type comparisons describe test errors.
 - The narrative is a deterministic data summary, not an LLM output. No LLM API or credentials are needed.
 - The hosted site is read-only for visitors; only the admin token can save. There are no user accounts. Human-review notes are evidence, not fabricated validation.
@@ -100,14 +106,15 @@ To rebuild the checked-in models from the original PaySim CSV or a ZIP containin
 ```bash
 export VDUI_SOURCE=cloud/source VDUI_CACHE=cloud/cache
 python experiments.py --paysim-csv /path/to/PS_20174392719_1491204439457_log.csv
+python history_benchmark.py --paysim-csv /path/to/PS_20174392719_1491204439457_log.csv --output cloud/cache/history_benchmark.json --package
 python -m pytest -q
 ```
 
-The trainer checks the test IDs, amounts, types, hours, and labels against the existing test cache before replacing scores. For a separate checkout of the original project, set `VDUI_SOURCE` to its directory and `VDUI_CACHE` to a local cache, run `prepare.py`, then run `experiments.py` using its processed parquet. Run `package_cloud.py` from those same environment settings to copy the refreshed bundle into `cloud/`.
+The trainer checks the test IDs, amounts, types, hours, and labels against the existing test cache before replacing scores. For a separate checkout of the original project, set `VDUI_SOURCE` to its directory and `VDUI_CACHE` to a local cache, run `prepare.py`, then run `experiments.py` using its processed parquet. Rebuild history from the original PaySim CSV, with the report written into `VDUI_CACHE`. Run `package_cloud.py` from those same environment settings to copy the refreshed bundle into `cloud/`.
 
 ## Code map
 
-`config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` offline sampling comparison; `explanations.py` case selection and readable feature/decision context; `server.py` REST API and local persistence; `frontend/explanation-view.js` shared explanation renderer; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
+`config.py` paths / feature contract; `prepare.py` exact data caches; `experiments.py` offline sampling comparison; `history_features.py` and `history_benchmark.py` earlier account activity and boosting; `explanations.py` case selection and readable feature/decision context; `server.py` REST API and local persistence; `frontend/explanation-view.js` shared explanation renderer; `frontend/` UI; `tests/` integration checks; `docs/` course/demo handoff.
 
 API documentation: https://vdui-fraudlens.onrender.com/docs (or http://127.0.0.1:8765/docs locally)
 
