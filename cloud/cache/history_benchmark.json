@@ -1,0 +1,159 @@
+{
+  "train_rows": 1568265,
+  "train_fraud": 2925,
+  "validation_rows": 383630,
+  "validation_fraud": 718,
+  "test_rows": 818514,
+  "test_fraud": 4570,
+  "train_max_step": 260,
+  "validation_max_step": 323,
+  "note": "Each history input uses events from hours strictly earlier than its scoring hour.",
+  "candidates": [
+    {
+      "key": "boosted_basic",
+      "label": "XGBoost, three original inputs",
+      "validation": {
+        "average_precision": 0.3443002733920329,
+        "roc_auc": 0.8938032432130125,
+        "operating_point": {
+          "tp": 229,
+          "fp": 103,
+          "fn": 489,
+          "tn": 382809,
+          "precision": 0.6897590361445783,
+          "recall": 0.318941504178273,
+          "f1": 0.4361904761904762,
+          "threshold": 0.15058796107769012
+        }
+      },
+      "test": {
+        "average_precision": 0.37769332367813896,
+        "roc_auc": 0.8838875488581937,
+        "operating_point": {
+          "tp": 1472,
+          "fp": 630,
+          "fn": 3098,
+          "tn": 813314,
+          "precision": 0.7002854424357755,
+          "recall": 0.32210065645514224,
+          "f1": 0.4412470023980815,
+          "threshold": 0.15058796107769012
+        }
+      }
+    },
+    {
+      "key": "boosted_history",
+      "label": "XGBoost, earlier account activity",
+      "validation": {
+        "average_precision": 0.40961124908977437,
+        "roc_auc": 0.9499358031221935,
+        "operating_point": {
+          "tp": 253,
+          "fp": 60,
+          "fn": 465,
+          "tn": 382852,
+          "precision": 0.8083067092651757,
+          "recall": 0.35236768802228413,
+          "f1": 0.49078564500484967,
+          "threshold": 0.4705411493778229
+        }
+      },
+      "test": {
+        "average_precision": 0.45157643486688476,
+        "roc_auc": 0.9355088203208878,
+        "operating_point": {
+          "tp": 1479,
+          "fp": 603,
+          "fn": 3091,
+          "tn": 813341,
+          "precision": 0.7103746397694525,
+          "recall": 0.3236323851203501,
+          "f1": 0.4446782922429345,
+          "threshold": 0.4705411493778229
+        }
+      },
+      "test_at_half": {
+        "tp": 1429,
+        "fp": 556,
+        "fn": 3141,
+        "tn": 813388,
+        "precision": 0.7198992443324937,
+        "recall": 0.31269146608315096,
+        "f1": 0.43600305110602594,
+        "threshold": 0.5
+      }
+    },
+    {
+      "key": "boosted_history_weighted",
+      "label": "Weighted XGBoost, earlier account activity",
+      "validation": {
+        "average_precision": 0.40066933867425825,
+        "roc_auc": 0.950681743511793,
+        "operating_point": {
+          "tp": 260,
+          "fp": 86,
+          "fn": 458,
+          "tn": 382826,
+          "precision": 0.7514450867052023,
+          "recall": 0.362116991643454,
+          "f1": 0.48872180451127817,
+          "threshold": 0.8421699404716492
+        }
+      }
+    },
+    {
+      "key": "hist_history",
+      "label": "Histogram gradient boosting, earlier account activity",
+      "validation": {
+        "average_precision": 0.09649392643165411,
+        "roc_auc": 0.848940138452868,
+        "operating_point": {
+          "tp": 265,
+          "fp": 1282,
+          "fn": 453,
+          "tn": 381630,
+          "precision": 0.17129928894634777,
+          "recall": 0.36908077994428967,
+          "f1": 0.23399558498896247,
+          "threshold": 0.15558590128141522
+        }
+      }
+    }
+  ],
+  "best": "boosted_history",
+  "recipient_novelty_only_test_ap": 0.01728042720996798,
+  "test_by_recipient_history": {
+    "seen": {
+      "rows": 699085,
+      "fraud": 1688,
+      "average_precision": 0.4265758523628175,
+      "roc_auc": 0.8815831856146559,
+      "operating_point": {
+        "tp": 655,
+        "fp": 506,
+        "fn": 1033,
+        "tn": 696891,
+        "precision": 0.5641688199827735,
+        "recall": 0.38803317535545023,
+        "f1": 0.4598104598104598,
+        "threshold": 0.4705411493778229
+      }
+    },
+    "unseen": {
+      "rows": 119429,
+      "fraud": 2882,
+      "average_precision": 0.4788068941112592,
+      "roc_auc": 0.9333983447969307,
+      "operating_point": {
+        "tp": 824,
+        "fp": 97,
+        "fn": 2058,
+        "tn": 116450,
+        "precision": 0.8946796959826275,
+        "recall": 0.28591256072172105,
+        "f1": 0.4333420983434131,
+        "threshold": 0.4705411493778229
+      }
+    }
+  }
+}
