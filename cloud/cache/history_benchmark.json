@@ -155,5 +155,126 @@
         "threshold": 0.4705411493778229
       }
     }
-  }
+  },
+  "model_schema": "paysim-history-v1",
+  "features": [
+    "is_transfer",
+    "amount",
+    "hour",
+    "sender_sent_count",
+    "sender_sent_count_24h",
+    "sender_sent_hours_since",
+    "sender_sent_transfers",
+    "sender_sent_cash_outs",
+    "sender_received_count",
+    "sender_received_count_24h",
+    "sender_received_hours_since",
+    "sender_received_transfers",
+    "sender_received_cash_outs",
+    "recipient_sent_count",
+    "recipient_sent_count_24h",
+    "recipient_sent_hours_since",
+    "recipient_sent_transfers",
+    "recipient_sent_cash_outs",
+    "recipient_received_count",
+    "recipient_received_count_24h",
+    "recipient_received_hours_since",
+    "recipient_received_transfers",
+    "recipient_received_cash_outs"
+  ],
+  "shap_sample_rows": 512,
+  "global_shap": [
+    {
+      "feature": "is_transfer",
+      "mean_abs_shap": 0.0013243079515332192
+    },
+    {
+      "feature": "amount",
+      "mean_abs_shap": 0.003058212456759679
+    },
+    {
+      "feature": "hour",
+      "mean_abs_shap": 0.0028544219917643592
+    },
+    {
+      "feature": "sender_sent_count",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_sent_count_24h",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_sent_hours_since",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_sent_transfers",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_sent_cash_outs",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_received_count",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_received_count_24h",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_received_hours_since",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_received_transfers",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "sender_received_cash_outs",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_sent_count",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_sent_count_24h",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_sent_hours_since",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_sent_transfers",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_sent_cash_outs",
+      "mean_abs_shap": 0.0
+    },
+    {
+      "feature": "recipient_received_count",
+      "mean_abs_shap": 0.0005713278481172502
+    },
+    {
+      "feature": "recipient_received_count_24h",
+      "mean_abs_shap": 0.00010304717149424554
+    },
+    {
+      "feature": "recipient_received_hours_since",
+      "mean_abs_shap": 0.0012663442792277362
+    },
+    {
+      "feature": "recipient_received_transfers",
+      "mean_abs_shap": 0.00026919897672885226
+    },
+    {
+      "feature": "recipient_received_cash_outs",
+      "mean_abs_shap": 0.0005522502997864377
+    }
+  ]
 }
