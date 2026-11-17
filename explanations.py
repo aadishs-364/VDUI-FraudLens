@@ -8,7 +8,7 @@ from history_features import ACTIVITY_COLUMNS, NO_HISTORY, ROLES
 from transaction_context import NO_AMOUNT_REFERENCE
 
 MODEL_LABELS = {
-    'history': 'Account-history boosted model',
+    'history': 'XGBoost with recipient amount history',
     'weighted': 'Class-weighted Random Forest',
     'upsampling': 'Random oversampling Random Forest',
     'smote': 'SMOTE-NC Random Forest',
