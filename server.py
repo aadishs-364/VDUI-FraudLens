@@ -17,8 +17,8 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from config import ROOT, SOURCE, CACHE, FEATURES
-from experiments import metrics
+from config import ROOT, SOURCE, CACHE, FEATURES, MODEL_KEYS, DEFAULT_MODEL, MODEL_SCHEMA, TEST_COLUMNS
+from experiments import metrics, model_inputs
 from explanations import MODEL_LABELS, feature_context, decision_context, select_cases
 
 @asynccontextmanager
@@ -39,9 +39,12 @@ async def health():
 @app.get('/ready')
 def ready():
     """Artifact readiness, separate from process liveness."""
-    required = [CACHE/'metadata.json', CACHE/'aggregate.parquet', CACHE/'test.parquet', SOURCE/'outputs/c_model.joblib']
+    required = [CACHE/'metadata.json', CACHE/'aggregate.parquet', CACHE/'test.parquet', CACHE/'experiments.json']
+    for model in MODEL_KEYS:
+        required.extend([CACHE/f'{MODEL_SCHEMA}-{model}.joblib', CACHE/f'{MODEL_SCHEMA}-{model}_scores.parquet'])
     if not all(p.is_file() for p in required):
         raise HTTPException(503, 'Required deployment artifacts are missing.')
+    model_report()
     if os.getenv('DATABASE_URL'):
         try:
             with storage.connection() as conn:
@@ -50,7 +53,7 @@ def ready():
             raise HTTPException(503, 'Database unavailable.')
     return {'status': 'ready', 'database': 'connected' if os.getenv('DATABASE_URL') else 'local'}
 
-Model = Literal['original','weighted','upsampling','smote']
+Model = Literal['weighted', 'upsampling', 'smote']
 Kind = Literal['ALL','TRANSFER','CASH_OUT','PAYMENT','DEBIT','CASH_IN']
 job_lock = threading.Lock()
 
@@ -70,21 +73,33 @@ async def local_writes(request: Request, call_next):
 def data():
     if not (CACHE/'metadata.json').exists():
         raise HTTPException(503,'Run python prepare.py first.')
-    te = pd.read_parquet(CACHE/'test.parquet')
+    te = pd.read_parquet(CACHE/'test.parquet', columns=TEST_COLUMNS)
     te['type'] = te['type'].astype('category')
     meta = json.loads((CACHE/'metadata.json').read_text())
     meta.pop('source', None)
     return pd.read_parquet(CACHE/'aggregate.parquet'), te, meta
 
 @lru_cache(maxsize=1)
+def model_report():
+    path = CACHE/'experiments.json'
+    if path.is_file():
+        report = json.loads(path.read_text())
+        if (report.get('model_schema') == MODEL_SCHEMA and report.get('features') == FEATURES
+                and [row['key'] for row in report.get('models', [])] == list(MODEL_KEYS)):
+            return report
+    raise HTTPException(503, 'The balance-free model bundle is missing. Run python experiments.py.')
+
+
+@lru_cache(maxsize=1)
 def scored(model):
+    model_report()
     te = data()[1]
-    if model == 'original':
-        return te
-    path = CACHE/f'{model}_scores.parquet'
+    path = CACHE/f'{MODEL_SCHEMA}-{model}_scores.parquet'
     if not path.exists():
-        raise HTTPException(409,'Run the sampling experiment first.')
+        raise HTTPException(503, 'The selected model scores are missing. Rebuild the model bundle.')
     p = pd.read_parquet(path).set_index('txn_id').probability
+    if len(p) != len(te) or not p.index.is_unique:
+        raise HTTPException(503, 'Score IDs do not match the held-out dataset.')
     out = te.copy(deep=False)
     out['fraud_probability'] = out.txn_id.map(p)
     if out.fraud_probability.isna().any():
@@ -101,7 +116,10 @@ def records(df):
 
 @app.get('/api/meta')
 def meta():
-    return {**data()[2], 'models':['original']+([r['key'] for r in json.loads((CACHE/'experiments.json').read_text())['models']] if (CACHE/'experiments.json').exists() else [])}
+    report = model_report()
+    split = {key: report[key] for key in ('train_rows', 'train_max_step', 'validation_rows',
+                                         'validation_min_step', 'validation_max_step')}
+    return {**data()[2], **split, 'models': list(MODEL_KEYS), 'features': report['features']}
 
 @app.get('/api/overview')
 def overview(kind:Kind='ALL', start:int=Query(1,ge=1,le=743), end:int=Query(743,ge=1,le=743)):
@@ -118,14 +136,15 @@ def overview(kind:Kind='ALL', start:int=Query(1,ge=1,le=743), end:int=Query(743,
     return dict(totals=totals,types=records(by_type),timeline=records(hourly),hours=records(by_hour),narrative=narrative)
 
 @app.get('/api/evaluation')
-def evaluation(model:Model='original', threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+def evaluation(model:Model=DEFAULT_MODEL, threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
     df = subset(scored(model),kind,start,end)
     y,p = df.isFraud.to_numpy(),df.fraud_probability.to_numpy()
     result = metrics(y,p,threshold)
     result.update(rows=len(df),fraud=int(y.sum()),amount_caught=float(df.loc[(p>=threshold)&(y==1),'amount'].sum()))
     calibration=[]
-    for lo in np.arange(0,1,.1):
-        mask = (p>=lo)&(p<(lo+.1) if lo<.89 else p<=1)
+    boundaries = np.linspace(0, 1, 11)
+    for lo, hi in zip(boundaries[:-1], boundaries[1:]):
+        mask = (p >= lo) & (p < hi if hi < 1 else p <= hi)
         if mask.sum():
             observed=float(y[mask].mean()); n=int(mask.sum()); z=1.96
             center=(observed+z*z/(2*n))/(1+z*z/n)
@@ -135,25 +154,23 @@ def evaluation(model:Model='original', threshold:float=Query(.5,ge=0,le=1),kind:
     result['curve']=[metrics(y,p,float(t)) for t in np.linspace(0,1,21)]
     result['subgroups']=[dict(type=k,rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('type',observed=True)]
     result['days']=[dict(day=int(k),rows=len(g),**metrics(g.isFraud,g.fraud_probability,threshold)) for k,g in df.groupby('day')]
-    result['anomaly_count']=int(df.anomaly_flag.sum())
     result['scope']='Complete held-out TRANSFER/CASH_OUT period; selected filters apply. Threshold changes here are exploratory, not test-set tuning.'
     return result
 
 @app.get('/api/transactions')
-def transactions(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743),status:Literal['all','flagged','missed','false_alarm','anomaly']='flagged',page:int=Query(0,ge=0),query:str=Query('',max_length=20)):
+def transactions(model:Model=DEFAULT_MODEL,threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743),status:Literal['all','flagged','missed','false_alarm']='flagged',page:int=Query(0,ge=0),query:str=Query('',max_length=20)):
     df=subset(scored(model),kind,start,end)
     flag=df.fraud_probability>=threshold
     if status=='flagged': df=df[flag]
     if status=='missed': df=df[~flag & df.isFraud.eq(1)]
     if status=='false_alarm': df=df[flag & df.isFraud.eq(0)]
-    if status=='anomaly': df=df[df.anomaly_flag.eq(1)]
     if query: df=df[df.txn_id.astype(str).str.contains(query,regex=False)]
     count=len(df)
     df=df.sort_values(['fraud_probability','amount'],ascending=False).iloc[page*20:(page+1)*20]
-    return dict(total=count,page=page,rows=records(df[['txn_id','step','type','amount','isFraud','fraud_probability','anomaly_flag','errorBalanceOrig']]))
+    return dict(total=count,page=page,rows=records(df[['txn_id','step','type','amount','isFraud','fraud_probability']]))
 
 @app.get('/api/explanation-cases')
-def explanation_cases(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+def explanation_cases(model:Model=DEFAULT_MODEL,threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
     columns = ['txn_id','step','type','amount','isFraud','fraud_probability']
     df = subset(scored(model)[columns],kind,start,end)
     return dict(model=model,model_label=MODEL_LABELS[model],threshold=threshold,rows=len(df),
@@ -162,10 +179,17 @@ def explanation_cases(model:Model='original',threshold:float=Query(.5,ge=0,le=1)
 
 @lru_cache(maxsize=4)
 def get_model(model):
-    path=SOURCE/'outputs/c_model.joblib' if model=='original' else CACHE/f'{model}.joblib'
-    if not path.exists(): raise HTTPException(409,'Train this model first.')
-    try: return joblib.load(path)
-    except Exception as e: raise HTTPException(409,f'Model runtime incompatible. Use a newly trained model. {type(e).__name__}')
+    model_report()
+    path = CACHE/f'{MODEL_SCHEMA}-{model}.joblib'
+    if not path.is_file():
+        raise HTTPException(503, 'The selected model file is missing. Rebuild the model bundle.')
+    try:
+        estimator = joblib.load(path)
+    except Exception as e:
+        raise HTTPException(503, f'Model runtime incompatible. Rebuild the model bundle. {type(e).__name__}') from e
+    if list(getattr(estimator, 'feature_names_in_', [])) != FEATURES:
+        raise HTTPException(503, 'Model inputs differ from the balance-free feature contract.')
+    return estimator
 
 @lru_cache(maxsize=4)
 def get_explainer(model):
@@ -176,13 +200,13 @@ def get_explainer(model):
 def local_explanation(txn_id, model):
     row=scored(model).loc[lambda d:d.txn_id.eq(txn_id)]
     if row.empty: raise HTTPException(404,'Transaction not in held-out period.')
-    rf=get_model(model); x=row[FEATURES]
+    rf=get_model(model); x=model_inputs(row)
     started=time.perf_counter()
     ex=get_explainer(model)(x)
     if ex.values.ndim==3: ex=ex[:,:,1]
     p=float(rf.predict_proba(x)[0,1]); base=float(np.asarray(ex.base_values).ravel()[0]); values=ex.values[0]
     if not np.isclose(base+values.sum(),p,atol=1e-5): raise HTTPException(500,'SHAP additivity check failed.')
-    if abs(p-float(row.fraud_probability.iloc[0]))>.00011: raise HTTPException(409,'Saved model differs from scores. Rebuild model outputs.')
+    if not np.isclose(p, float(row.fraud_probability.iloc[0]), atol=1e-12, rtol=0): raise HTTPException(409,'Saved model differs from scores. Rebuild model outputs.')
     contributions=sorted([dict(feature=f,value=float(x[f].iloc[0]),impact=float(v),
                                **feature_context(f,float(x[f].iloc[0])))
                           for f,v in zip(FEATURES,values)],key=lambda r:abs(r['impact']),reverse=True)
@@ -192,24 +216,27 @@ def local_explanation(txn_id, model):
                 milliseconds=round((time.perf_counter()-started)*1000,1),actual=int(row.isFraud.iloc[0]),
                 amount=float(row.amount.iloc[0]),type=str(row.type.iloc[0]),step=int(row.step.iloc[0]),
                 additivity_verified=True,
-                note='SHAP explains what influenced this model, not the real-world cause of fraud. After-transaction balances make this a retrospective review tool.')
+                note='The model uses transaction type, amount and simulated hour of day. SHAP describes the model’s score on this simulation.')
 
 @app.get('/api/explain/{txn_id}')
-def explain(txn_id:int,model:Model='original',threshold:float=Query(.5,ge=0,le=1)):
+def explain(txn_id:int,model:Model=DEFAULT_MODEL,threshold:float=Query(.5,ge=0,le=1)):
     result=local_explanation(txn_id,model)
     return {**result,'assessment':decision_context(result['recorded_score'],threshold,result['actual'])}
 
 @app.get('/api/global')
-def global_importance():
-    df=pd.read_csv(SOURCE/'outputs/d_feature_importance.csv').rename(columns={'Unnamed: 0':'feature'})
-    return dict(rows=records(df.sort_values('mean_abs_shap',ascending=False)),scope='Original RF; archived mean absolute SHAP on a balanced 400-row test slice. Not population-weighted importance.')
+def global_importance(model:Model=DEFAULT_MODEL):
+    report = model_report()
+    result = next(row for row in report['models'] if row['key'] == model)
+    rows = sorted(result['global_shap'], key=lambda row: row['mean_abs_shap'], reverse=True)
+    return dict(model=model, rows=rows, sample_rows=report['shap_sample_rows'],
+                scope='Mean absolute SHAP over a fixed random sample of the complete held-out period.')
 
 @app.get('/api/experiments')
 def experiments():
-    return dict(can_train=False,report=json.loads((CACHE/'experiments.json').read_text()) if (CACHE/'experiments.json').exists() else None)
+    return dict(can_train=False, report=model_report())
 
 @app.get('/api/export')
-def export(model:Model='original',threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
+def export(model:Model=DEFAULT_MODEL,threshold:float=Query(.5,ge=0,le=1),kind:Kind='ALL',start:int=Query(1,ge=1,le=743),end:int=Query(743,ge=1,le=743)):
     df=subset(scored(model),kind,start,end)[['txn_id','step','type','amount','isFraud','fraud_probability']].copy()
     df['predicted_fraud']=(df.fraud_probability>=threshold).astype(int)
     def chunks():

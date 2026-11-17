@@ -14,7 +14,7 @@ Neon project: `VDUI_FraudLens` (`twilight-bonus-63686769`), production branch, S
 
 Public visitors can explore filters, thresholds, saved sampling results, and explanations. Saving review notes or a Power BI URL requires the administrator token. The website prompts for it and holds it in the current browser tab's session storage. Retrieve `ADMIN_TOKEN` from Render's environment settings or the ignored local `.env.deploy` file; never put it in slides, Git, or a shared chat.
 
-Hosted retraining is disabled to fit the free instance. Run `python experiments.py` locally, then `python package_cloud.py`, review results, commit and push. Render redeploys on commits to main. Numeric balances/probabilities retain float64 precision; compact integers and categorical transaction types reduce hosted memory without sampling the test data.
+Hosted retraining is disabled to fit the free instance. Follow the README’s offline rebuild instructions and commit the verified model bundle. Render redeploys on commits to main. The hosted app reads model inputs and test scores from the packaged bundle.
 
 The live Power BI iframe still needs your own secure report embed URL and viewers' Power BI authorization. Until configured, the site displays the original dashboard snapshot and provides artifact downloads.
 
@@ -24,4 +24,4 @@ The live Power BI iframe still needs your own secure report embed URL and viewer
 
 ## Validation
 
-13 automated tests cover full population counts, future test scores, filters, all four SHAP explanations, sampling splits, calibration, artifact downloads, health endpoints, and hosted write protection. Run `python -m pytest -q` locally with the original inputs or set `VDUI_SOURCE=cloud/source` and `VDUI_CACHE=cloud/cache` to test the packaged artifacts.
+Automated tests cover the active feature contract, regenerated scores, chronological splits, SHAP for all three forests, filters, calibration, downloads, and service routes. Run `python -m pytest -q` locally with the original inputs or set `VDUI_SOURCE=cloud/source` and `VDUI_CACHE=cloud/cache` to test the packaged artifacts.

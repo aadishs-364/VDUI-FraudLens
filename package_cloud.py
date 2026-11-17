@@ -1,26 +1,35 @@
-"""Package only the synthetic dataset artifacts needed by the hosted showcase."""
+"""Package regenerated model and display artifacts for the hosted showcase."""
 import json
 import shutil
-import pandas as pd
-from config import ROOT, SOURCE, CACHE
 
-dest=ROOT/'cloud'
-for p in CACHE.iterdir():
-    if p.suffix in {'.parquet','.joblib'} or p.name in {'metadata.json','experiments.json'}:
-        target=dest/'cache'/p.name
-        target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(p,target)
-meta=dest/'cache/metadata.json'
-dtest=pd.read_parquet(dest/'cache/test.parquet')
-dtest=dtest.drop(columns=['isFlaggedFraud','dest_is_merchant','is_test','anomaly_score'])
-dtest['type']=dtest['type'].astype('category')
-for col in dtest.select_dtypes(include='integer').columns:
-    dtest[col]=pd.to_numeric(dtest[col],downcast='integer')
-dtest.to_parquet(dest/'cache/test.parquet',index=False)
-d=json.loads(meta.read_text()); d.pop('source',None); meta.write_text(json.dumps(d,indent=2))
-for rel in ['outputs/c_model.joblib','outputs/d_feature_importance.csv','powerbi/FINAL_Dashboard.pbix','FINAL_Dashboard_Completed.pdf','VDUI_Fraud_Final_Deck.pptx','paper/main.tex','outputs/fraud_scored_for_powerbi.csv']:
-    target=dest/'source'/rel
-    target.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copy2(SOURCE/rel,target)
-shutil.copytree(SOURCE/'outputs/figures',dest/'source/outputs/figures',dirs_exist_ok=True)
-print('Cloud artifacts ready. No training inputs or credentials included.')
+from config import CACHE, MODEL_KEYS, MODEL_SCHEMA, ROOT, SOURCE
+
+
+def copy(source, target):
+    if source.resolve() != target.resolve():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+
+if __name__ == '__main__':
+    destination = ROOT / 'cloud'
+    bundle = ['aggregate.parquet', 'test.parquet', 'metadata.json', 'experiments.json']
+    for model in MODEL_KEYS:
+        bundle.extend([f'{MODEL_SCHEMA}-{model}.joblib', f'{MODEL_SCHEMA}-{model}_scores.parquet'])
+    for name in bundle:
+        copy(CACHE / name, destination / 'cache' / name)
+
+    metadata = destination / 'cache/metadata.json'
+    report = json.loads(metadata.read_text())
+    report.pop('source', None)
+    metadata.write_text(json.dumps(report, indent=2) + '\n')
+
+    archive = ['powerbi/FINAL_Dashboard.pbix', 'FINAL_Dashboard_Completed.pdf',
+               'VDUI_Fraud_Final_Deck.pptx', 'paper/main.tex', 'outputs/fraud_scored_for_powerbi.csv']
+    for name in archive:
+        copy(SOURCE / name, destination / 'source' / name)
+    figures = SOURCE / 'outputs/figures'
+    packaged_figures = destination / 'source/outputs/figures'
+    if figures.resolve() != packaged_figures.resolve():
+        shutil.copytree(figures, packaged_figures, dirs_exist_ok=True)
+    print('Cloud artifacts ready.')

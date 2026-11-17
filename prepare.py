@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timezone
 import pandas as pd
-from config import SOURCE, CACHE
+from config import SOURCE, CACHE, TEST_COLUMNS
 
 def prepare():
     all_path = SOURCE / 'data/processed/paysim_all.parquet'
@@ -14,13 +14,7 @@ def prepare():
     del df
     m = pd.read_parquet(SOURCE / 'data/processed/model_base.parquet')
     tr, te = m[m.is_test.eq(0)], m[m.is_test.eq(1)].copy()
-    scores = pd.read_parquet(SOURCE / 'outputs/c_scores.parquet')
-    te = te.merge(scores[['txn_id','fraud_probability']], on='txn_id', validate='one_to_one')
-    assert len(te) == int(m.is_test.sum()), 'Score coverage mismatch'
-    flags = pd.read_parquet(SOURCE / 'outputs/d_anomaly.parquet')
-    te = te.merge(flags, on='txn_id', validate='one_to_one')
-    assert len(te) == int(m.is_test.sum()), 'Anomaly coverage mismatch'
-    te.to_parquet(CACHE / 'test.parquet', index=False)
+    te[TEST_COLUMNS].to_parquet(CACHE / 'test.parquet', index=False)
     meta.update(train_rows=len(tr), test_rows=len(te), test_fraud=int(te.isFraud.sum()), train_max_step=int(tr.step.max()), test_min_step=int(te.step.min()))
     (CACHE / 'metadata.json').write_text(json.dumps(meta, indent=2))
     print(json.dumps(meta, indent=2))

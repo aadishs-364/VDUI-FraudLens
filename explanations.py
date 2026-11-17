@@ -5,7 +5,6 @@ displays scores out of 100 and contributions in score points, not probabilities.
 """
 
 MODEL_LABELS = {
-    'original': 'Original Random Forest',
     'weighted': 'Class-weighted Random Forest',
     'upsampling': 'Random oversampling Random Forest',
     'smote': 'SMOTE-NC Random Forest',
@@ -14,57 +13,23 @@ MODEL_LABELS = {
 FEATURE_LABELS = {
     'is_transfer': 'Transaction type',
     'amount': 'Transaction amount',
-    'oldbalanceOrg': 'Sender balance before',
-    'newbalanceOrig': 'Sender balance after',
-    'oldbalanceDest': 'Recipient balance before',
-    'newbalanceDest': 'Recipient balance after',
-    'errorBalanceOrig': 'Sender balance discrepancy',
-    'errorBalanceDest': 'Recipient balance discrepancy',
-    'hour': 'Hour in the simulation',
+    'hour': 'Hour of day in the simulation',
 }
 
 
-def number(value):
-    return f'{value:,.2f}'.rstrip('0').rstrip('.')
-
-
 def feature_context(feature, value):
-    """Describe the observation without inventing a normal/fraud relationship."""
-    value = float(value)
-    units = f'{number(value)} simulated units'
     if feature == 'is_transfer':
         display = 'Account transfer' if value else 'Cash withdrawal'
-        observation = ('This record is an account transfer.' if value
-                       else 'This record is a cash withdrawal.')
-        description = 'The model distinguishes account transfers from cash withdrawals.'
+        observation = f'The recorded type is {display.lower()}.'
+        description = 'The two supported PaySim transaction types.'
     elif feature == 'hour':
         display = f'Hour {int(value):02d} of 24'
         observation = f'This transaction occurred in hour {int(value):02d} of the simulated daily cycle.'
-        description = 'Simulation time, not a verified real-world date or banking timestamp.'
-    elif feature in ('errorBalanceOrig', 'errorBalanceDest'):
-        sender = feature == 'errorBalanceOrig'
-        owner = 'sender' if sender else 'recipient'
-        display = units
-        if abs(value) <= .01:
-            observation = f'The {owner} balance change matches the recorded transaction amount, within 0.01 simulated units.'
-        else:
-            above = value > 0 if sender else value < 0
-            observation = (f'The recorded {owner} ending balance is {number(abs(value))} units '
-                           f'{"above" if above else "below"} the simple balance expected from this transaction.')
-        description = ('Checks whether the transaction amount agrees with the recorded balance change. '
-                       'A discrepancy alone does not establish fraud; unavailable balances and rounding can matter.')
+        description = 'Hour of day derived from the simulation step.'
     else:
-        display = units
-        facts = {
-            'amount': f'The recorded transaction amount is {units}.',
-            'oldbalanceOrg': f'The sender had {units} recorded before the transaction.',
-            'newbalanceOrig': f'The sender had {units} recorded after the transaction.',
-            'oldbalanceDest': f'The recipient had {units} recorded before the transaction.',
-            'newbalanceDest': f'The recipient had {units} recorded after the transaction.',
-        }
-        observation = facts[feature]
-        description = ('Amounts are synthetic PaySim units, not an identified currency.' if feature == 'amount'
-                       else 'Recorded account balance. A zero can represent unavailable balance information.')
+        display = f'{value:,.2f}'.rstrip('0').rstrip('.') + ' simulated units'
+        observation = f'The recorded transaction amount is {display}.'
+        description = 'The amount recorded by the simulator.'
     return dict(label=FEATURE_LABELS[feature], display_value=display,
                 observation=observation, description=description)
 

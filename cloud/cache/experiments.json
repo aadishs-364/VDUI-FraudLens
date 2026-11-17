@@ -1,4 +1,10 @@
 {
+  "model_schema": "paysim-no-balances-v1",
+  "features": [
+    "is_transfer",
+    "amount",
+    "hour"
+  ],
   "seed": 42,
   "train_rows": 160000,
   "train_fraud": 298,
@@ -11,97 +17,140 @@
   "test_min_step": 324,
   "target_minority_majority_ratio": 0.1,
   "test_resampled": false,
-  "note": "All three experiments share the same stratified 160,000-row training cap, validation period, forest parameters, and untouched future test period. Original project RF used more training data; compare new methods to the new weighted baseline.",
+  "shap_sample_rows": 2000,
+  "note": "The three forests use the same training rows, validation period and complete future test set. Inputs are transaction type, amount and simulated hour of day.",
   "models": [
     {
       "key": "weighted",
       "label": "Class-weighted RF",
       "train_rows_after": 160000,
       "fraud_after": 298,
-      "seconds": 4.04,
-      "average_precision": 0.9997225390584166,
-      "roc_auc": 0.9998894529564141,
-      "validation_threshold": 0.6166087499999999,
+      "seconds": 6.95,
+      "average_precision": 0.1741098380136804,
+      "roc_auc": 0.7211775460506739,
+      "validation_threshold": 0.916317167094253,
       "at_half": {
-        "tp": 4557,
-        "fp": 6,
-        "fn": 13,
-        "tn": 813938,
-        "precision": 0.9986850756081526,
-        "recall": 0.9971553610503282,
-        "f1": 0.9979196321033614,
+        "tp": 1307,
+        "fp": 5280,
+        "fn": 3263,
+        "tn": 808664,
+        "precision": 0.19842113253377866,
+        "recall": 0.2859956236323851,
+        "f1": 0.23429237250156854,
         "threshold": 0.5
       },
       "at_validation_threshold": {
-        "tp": 4551,
-        "fp": 4,
-        "fn": 19,
-        "tn": 813940,
-        "precision": 0.9991218441273326,
-        "recall": 0.9958424507658643,
-        "f1": 0.9974794520547945,
-        "threshold": 0.6166087499999999
-      }
+        "tp": 467,
+        "fp": 57,
+        "fn": 4103,
+        "tn": 813887,
+        "precision": 0.8912213740458015,
+        "recall": 0.10218818380743983,
+        "f1": 0.18335296427169218,
+        "threshold": 0.916317167094253
+      },
+      "global_shap": [
+        {
+          "feature": "is_transfer",
+          "mean_abs_shap": 0.045619860148972805
+        },
+        {
+          "feature": "amount",
+          "mean_abs_shap": 0.3292667016278855
+        },
+        {
+          "feature": "hour",
+          "mean_abs_shap": 0.13504435408486443
+        }
+      ]
     },
     {
       "key": "upsampling",
       "label": "Random oversampling",
       "train_rows_after": 175672,
       "fraud_after": 15970,
-      "seconds": 4.16,
-      "average_precision": 0.9999819867979842,
-      "roc_auc": 0.9999999052349066,
-      "validation_threshold": 0.4666666666666667,
+      "seconds": 8.3,
+      "average_precision": 0.08905665994726551,
+      "roc_auc": 0.682303368721908,
+      "validation_threshold": 0.30595225638715906,
       "at_half": {
-        "tp": 4556,
-        "fp": 5,
-        "fn": 14,
-        "tn": 813939,
-        "precision": 0.9989037491778119,
-        "recall": 0.9969365426695842,
-        "f1": 0.9979191764319352,
+        "tp": 1347,
+        "fp": 5680,
+        "fn": 3223,
+        "tn": 808264,
+        "precision": 0.1916891988046108,
+        "recall": 0.2947483588621444,
+        "f1": 0.2323014572734328,
         "threshold": 0.5
       },
       "at_validation_threshold": {
-        "tp": 4556,
-        "fp": 6,
-        "fn": 14,
-        "tn": 813938,
-        "precision": 0.9986847873739588,
-        "recall": 0.9969365426695842,
-        "f1": 0.9978098992553658,
-        "threshold": 0.4666666666666667
-      }
+        "tp": 1558,
+        "fp": 7561,
+        "fn": 3012,
+        "tn": 806383,
+        "precision": 0.170852067112622,
+        "recall": 0.34091903719912475,
+        "f1": 0.22762802249981737,
+        "threshold": 0.30595225638715906
+      },
+      "global_shap": [
+        {
+          "feature": "is_transfer",
+          "mean_abs_shap": 0.020058048153098175
+        },
+        {
+          "feature": "amount",
+          "mean_abs_shap": 0.06910426772174241
+        },
+        {
+          "feature": "hour",
+          "mean_abs_shap": 0.03107404074792996
+        }
+      ]
     },
     {
       "key": "smote",
       "label": "SMOTE-NC",
       "train_rows_after": 175672,
       "fraud_after": 15970,
-      "seconds": 6.54,
-      "average_precision": 0.9997115365042673,
-      "roc_auc": 0.9999982200292663,
-      "validation_threshold": 0.7597222222222223,
+      "seconds": 11.26,
+      "average_precision": 0.10470852088821586,
+      "roc_auc": 0.7944285559750444,
+      "validation_threshold": 0.9169841269841271,
       "at_half": {
-        "tp": 4556,
-        "fp": 89,
-        "fn": 14,
-        "tn": 813855,
-        "precision": 0.9808396124865447,
-        "recall": 0.9969365426695842,
-        "f1": 0.9888225718936516,
+        "tp": 2151,
+        "fp": 14307,
+        "fn": 2419,
+        "tn": 799637,
+        "precision": 0.13069631790010938,
+        "recall": 0.47067833698030637,
+        "f1": 0.20458436370553548,
         "threshold": 0.5
       },
       "at_validation_threshold": {
-        "tp": 4549,
-        "fp": 3,
-        "fn": 21,
-        "tn": 813941,
-        "precision": 0.9993409490333919,
-        "recall": 0.9954048140043764,
-        "f1": 0.9973689980267485,
-        "threshold": 0.7597222222222223
-      }
+        "tp": 1342,
+        "fp": 5462,
+        "fn": 3228,
+        "tn": 808482,
+        "precision": 0.19723691945914168,
+        "recall": 0.2936542669584245,
+        "f1": 0.23597678916827852,
+        "threshold": 0.9169841269841271
+      },
+      "global_shap": [
+        {
+          "feature": "is_transfer",
+          "mean_abs_shap": 0.032496916482557016
+        },
+        {
+          "feature": "amount",
+          "mean_abs_shap": 0.04927563442581196
+        },
+        {
+          "feature": "hour",
+          "mean_abs_shap": 0.04500812698913074
+        }
+      ]
     }
   ]
 }

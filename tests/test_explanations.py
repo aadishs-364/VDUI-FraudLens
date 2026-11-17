@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from config import DEFAULT_MODEL, MODEL_KEYS
 from server import app, scored
 from explanations import decision_context, feature_context, select_cases
 
@@ -22,7 +23,7 @@ def test_training_is_not_an_application_action():
     assert 'Run locally to retrain' not in script
 
 
-@pytest.mark.parametrize('model', ['original', 'weighted', 'upsampling', 'smote'])
+@pytest.mark.parametrize('model', MODEL_KEYS)
 def test_examples_are_real_and_obey_their_labels_and_thresholds(model):
     response = client.get('/api/explanation-cases', params={'model': model, 'threshold': .5})
     assert response.status_code == 200
@@ -79,9 +80,8 @@ def test_a_borderline_example_is_never_fabricated():
 
 
 def test_threshold_changes_flag_but_not_shap_for_the_same_transaction():
-    cases = client.get('/api/explanation-cases').json()['cases']
-    transaction = next(case['transaction'] for case in cases if case['key'] == 'borderline')
-    txn_id = transaction['txn_id']
+    rows = scored(DEFAULT_MODEL)
+    txn_id = int(rows.loc[rows.fraud_probability.between(0, 1, inclusive="neither"), 'txn_id'].iloc[0])
     low = client.get(f'/api/explain/{txn_id}?threshold=0').json()
     high = client.get(f'/api/explain/{txn_id}?threshold=1').json()
     assert low['assessment']['flagged'] is True
@@ -104,18 +104,16 @@ def test_wrong_predictions_are_named_without_changing_the_known_label():
         assert explanation['assessment']['outcome'] == expected
 
 
-def test_score_endpoints_and_discrepancy_signs_are_explained_correctly():
+def test_score_endpoints_and_feature_values_are_explained_correctly():
     assert decision_context(.5, .5, 1)['flagged'] is True
     assert decision_context(1., 1., 0)['outcome'] == 'False alarm'
     assert decision_context(0., 0., 1)['flagged'] is True
     rounded_below = decision_context(np.nextafter(.5, 0.), .5, 1)
     assert rounded_below['flagged'] is False
     assert 'unrounded score is slightly below' in rounded_below['reason']
-    assert 'above' in feature_context('errorBalanceOrig', 100)['observation']
-    assert 'below' in feature_context('errorBalanceOrig', -100)['observation']
-    assert 'below' in feature_context('errorBalanceDest', 100)['observation']
-    assert 'above' in feature_context('errorBalanceDest', -100)['observation']
-    assert 'matches' in feature_context('errorBalanceOrig', .001)['observation']
+    assert feature_context('is_transfer', 1)['display_value'] == 'Account transfer'
+    assert feature_context('amount', 100)['display_value'] == '100 simulated units'
+    assert feature_context('hour', 7)['display_value'] == 'Hour 07 of 24'
 
 
 def test_export_applies_the_same_type_and_time_filters():
