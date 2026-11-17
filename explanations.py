@@ -5,9 +5,10 @@ displays scores out of 100 and contributions in score points, not probabilities.
 """
 
 from history_features import ACTIVITY_COLUMNS, NO_HISTORY, ROLES
+from transaction_context import NO_AMOUNT_REFERENCE
 
 MODEL_LABELS = {
-    'history': 'Account-history boosted model',
+    'history': 'Account and network history model',
     'weighted': 'Class-weighted Random Forest',
     'upsampling': 'Random oversampling Random Forest',
     'smote': 'SMOTE-NC Random Forest',
@@ -38,6 +39,21 @@ HISTORY_CONTEXT = {f'{role}_{metric}': (ACTIVITY_SUBJECTS[role], metric)
 FEATURE_LABELS.update({feature: f'{subject} {ACTIVITY_LABELS[metric]}'
                        for feature, (subject, metric) in HISTORY_CONTEXT.items()})
 
+NETWORK_COUNTS = {
+    'prior_hour_transactions': 'All transactions in the previous hour',
+    'prior_three_hours_transactions': 'All transactions in the previous three hours',
+    'prior_day_same_hour_transactions': 'All transactions in the same hour yesterday',
+    'prior_day_same_hour_type_count': 'Same-type transactions in the same hour yesterday',
+}
+AMOUNT_COMPARISONS = {
+    'prior_day_same_hour_amount_ratio': ('Amount vs. same hour yesterday',
+                                         'same-type transactions in the same hour yesterday'),
+    'recipient_prior_type_amount_ratio': ('Amount vs. recipient history',
+                                          'earlier same-type transactions sent to this recipient'),
+}
+FEATURE_LABELS.update(NETWORK_COUNTS)
+FEATURE_LABELS.update({feature: label for feature, (label, _) in AMOUNT_COMPARISONS.items()})
+
 
 def feature_context(feature, value):
     if feature in HISTORY_CONTEXT:
@@ -50,6 +66,16 @@ def feature_context(feature, value):
             display = f'{int(value):,}'
             observation = f'{subject} activity includes {display} {ACTIVITY_LABELS[metric]}.'
         description = 'Computed from transaction records before the scored simulation hour.'
+    elif feature in NETWORK_COUNTS:
+        display = f'{int(value):,}'
+        observation = f'{NETWORK_COUNTS[feature]} numbered {display}.'
+        description = 'Transaction volume measured across the network during completed hours.'
+    elif feature in AMOUNT_COMPARISONS:
+        _, reference = AMOUNT_COMPARISONS[feature]
+        display = f'{value + 1:,.2f}×' if value != NO_AMOUNT_REFERENCE else 'No earlier amount'
+        observation = (f'The amount was {display} the historical reference for {reference}.'
+                       if value != NO_AMOUNT_REFERENCE else f'There were no {reference}.')
+        description = 'Compares the amount with the geometric mean for ' + reference + ', using amounts plus one.'
     elif feature == 'is_transfer':
         display = 'Account transfer' if value else 'Cash withdrawal'
         observation = f'The recorded type is {display.lower()}.'

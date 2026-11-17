@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from history_features import NO_HISTORY, build_history
+from transaction_context import build_context
 
 
 def sample_transactions():
@@ -51,3 +52,17 @@ def test_twenty_four_hour_window_includes_exact_boundary():
     assert result.sender_sent_count == 2
     assert result.sender_sent_count_24h == 1
     assert result.sender_received_count == result.sender_received_count_24h == 3
+
+
+def test_network_and_amount_context_exclude_current_and_future_hours():
+    rows = sample_transactions().assign(amount=[100, 25, 49, 99, 800, 9_000])
+    rows.loc[2, 'step'] = 1
+    result = build_context(rows, np.array([3, 4]))
+    transfer = result.loc[3]
+    assert transfer.prior_day_same_hour_transactions == 2
+    assert transfer.prior_day_same_hour_type_count == 1
+    assert np.isclose(transfer.prior_day_same_hour_amount_ratio, 1)
+    assert np.isclose(transfer.recipient_prior_type_amount_ratio, 1)
+    modified = rows.iloc[:4].assign(isFraud=1, oldbalanceOrg=500_000, newbalanceOrig=0)
+    pd.testing.assert_frame_equal(result.loc[[3]], build_context(modified, np.array([3])))
+    assert result.loc[4, 'prior_hour_transactions'] == 0

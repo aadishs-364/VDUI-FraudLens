@@ -59,7 +59,7 @@ The **New to this project?** guide explains synthetic data, simulation hours, un
 ## Data and methodology
 
 - PaySim contains **6,362,620** synthetic transactions and **8,213** labelled fraud cases. The dashboard reports amounts in PaySim units.
-- The default account-history XGBoost model uses transaction type, amount, simulated hour of day, and earlier account activity. All models exclude current and past balances, computed discrepancies, raw account IDs, and the simulator’s fraud flag.
+- The default XGBoost model uses transaction type, amount, simulated hour of day, and context from earlier hours. All models exclude current and past balances, computed discrepancies, raw account IDs, and the simulator’s fraud flag.
 - PaySim v1 clips legitimate sender balances at zero and generates fraud attempts that try to empty accounts. Balance fields can expose those rules or show that the simulator cancelled a transfer. The [PaySim data card](https://www.kaggle.com/ealaxi/paysim1/metadata) advises excluding the four balance columns.
 - Training uses steps **1–260**. The account-history benchmarks use all **1,568,265** earlier eligible rows and the three sampling comparisons use a stratified cap of **160,000** rows. Validation uses steps **261–323** and selects each method’s maximum-F1 cutoff. The complete future test period uses steps **324–743**, with **818,514** transfer and cash-out rows including **4,570** labelled frauds.
 - The three 60-tree Random Forests share the same training rows and hyperparameters. Class weighting uses the original training rows. Random oversampling repeats frauds, and SMOTE-NC creates fraud examples from numeric amounts while keeping type and hour categorical. Both target one fraud per ten legitimate examples. Sampling and the SMOTE amount scaler use training rows only.
@@ -68,9 +68,9 @@ The **New to this project?** guide explains synthetic data, simulation hours, un
 
 ### Account-history benchmark
 
-The history model uses counts of previous incoming and outgoing transactions, counts in the prior 24 hours, recency, and counts of past transfers and cash-outs for both accounts. Account identifiers are used only to join records. History includes events from **strictly earlier simulation hours** across all transaction types. Raw account IDs, same-hour events, historical amounts, and balances are excluded from the packaged history features.
+The model uses earlier account counts and recency, network transaction volumes, and how the amount compares with earlier same-type transactions at this hour yesterday and with earlier same-type transactions sent to the recipient. Account identifiers are used to join records. The history features use events from **strictly earlier simulation hours** and derive no inputs from balances or fraud labels.
 
-The account-history model was selected by validation average precision. On the original held-out period it reached **45.16% average precision**, versus **37.77%** for XGBoost with only the original three inputs and **17.41%** for the preceding class-weighted forest. At the history model’s validation-selected cutoff of **47.05/100**, the test precision is **71.04%** and recall is **32.36%**. The dashboard starts with this cutoff for the history model. These are measurements on PaySim.
+The [saved report](cloud/cache/history_benchmark.json) and the dashboard’s **Sampling results** compare the default model against the earlier account-history and three-input XGBoost baselines. The contextual model is selected by validation average precision. Its default review cutoff maximizes validation F1. Network traffic patterns reflect this synthetic dataset and can change on other networks or time periods.
 
 ## Course documents reviewed
 

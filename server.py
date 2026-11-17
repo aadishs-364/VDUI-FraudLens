@@ -21,8 +21,7 @@ from config import (ROOT, SOURCE, CACHE, FEATURES, MODEL_KEYS, DEFAULT_MODEL, MO
                     HISTORY_MODEL, HISTORY_SCHEMA, TEST_COLUMNS)
 from experiments import metrics, model_inputs
 from explanations import MODEL_LABELS, FEATURE_LABELS, feature_context, decision_context, select_cases
-from history_benchmark import ALL_FEATURES, probability_explainer
-from history_features import HISTORY_FEATURES
+from history_benchmark import ALL_FEATURES, SAVED_FEATURES, probability_explainer
 
 @asynccontextmanager
 async def lifespan(app):
@@ -260,7 +259,7 @@ def local_explanation(txn_id, model):
     x = model_inputs(row)
     if model == HISTORY_MODEL:
         cached_history = pd.read_parquet(CACHE/f'{HISTORY_SCHEMA}.parquet',
-                                         columns=list(HISTORY_FEATURES), filters=[('txn_id', '=', txn_id)])
+                                         columns=SAVED_FEATURES, filters=[('txn_id', '=', txn_id)])
         if len(cached_history) != 1:
             raise HTTPException(503, 'Expected one saved history row for this transaction.')
         x = pd.concat([x.reset_index(drop=True), cached_history.reset_index(drop=True)], axis=1)[ALL_FEATURES]
@@ -273,7 +272,7 @@ def local_explanation(txn_id, model):
     contributions=sorted([dict(feature=f,value=float(x[f].iloc[0]),impact=float(v),
                                **feature_context(f,float(x[f].iloc[0])))
                           for f,v in zip(x.columns,values)],key=lambda r:abs(r['impact']),reverse=True)
-    note = ('This model also uses outgoing and incoming activity from earlier hours.'
+    note = ('This model also uses earlier account activity, network traffic, and amount comparisons.'
             if model == HISTORY_MODEL else 'This model uses type, amount and simulated hour of day.')
     return dict(txn_id=txn_id,model=model,model_label=MODEL_LABELS[model],base=base,probability=p,
                 recorded_score=float(row.fraud_probability.iloc[0]),contributions=contributions,

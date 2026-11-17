@@ -9,8 +9,7 @@ from fastapi.testclient import TestClient
 from server import app, get_model, scored
 from config import CACHE, DEFAULT_MODEL, FEATURES, HISTORY_MODEL, HISTORY_SCHEMA, MODEL_KEYS, MODEL_SCHEMA
 from experiments import metrics, model_inputs
-from history_benchmark import ALL_FEATURES
-from history_features import HISTORY_FEATURES
+from history_benchmark import ALL_FEATURES, SAVED_FEATURES
 
 c=TestClient(app)
 
@@ -117,9 +116,9 @@ def test_history_model_preserves_the_holdout_and_uses_validation_cutoff():
         assert evaluation[key] == winner['test']['operating_point'][key]
     scored_rows = scored(HISTORY_MODEL)
     stored = pd.read_parquet(CACHE/f'{HISTORY_SCHEMA}.parquet').set_index('txn_id')
-    assert set(stored.columns) == {*HISTORY_FEATURES, 'probability'}
+    assert set(stored.columns) == {*SAVED_FEATURES, 'probability'}
     sample = scored_rows.sample(512, random_state=42).set_index('txn_id')
-    x = model_inputs(sample).join(stored[list(HISTORY_FEATURES)], validate='one_to_one')[ALL_FEATURES]
+    x = model_inputs(sample).join(stored[SAVED_FEATURES], validate='one_to_one')[ALL_FEATURES]
     model = get_model(HISTORY_MODEL)
     assert list(model.feature_names_in_) == ALL_FEATURES
     np.testing.assert_allclose(model.predict_proba(x)[:, 1], sample.fraud_probability, atol=1e-9, rtol=0)
