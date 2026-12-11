@@ -1,23 +1,98 @@
-% Upload this whole paper/ folder (plus outputs/figures copied into paper/figures/) to Overleaf: New Project -> Upload Project.
-% Each member edits ONLY their own section file.
 \documentclass[conference]{IEEEtran}
 \usepackage{graphicx,amsmath,booktabs,cite}
-\graphicspath{{../outputs/figures/}{figures/}}
+\usepackage{iftex}
+\ifPDFTeX\else\usepackage{fontspec}\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]\fi
+\graphicspath{{figures/}}
 \begin{document}
-\title{Explainable Fraud Detection in Mobile-Money Transactions:\\ An EDA-to-AI Visual Analytics Pipeline}
-\author{
-\IEEEauthorblockN{Aadish Sarin, Aditya Shrivastav, Kruthik Reddy S, Sharath H M}
-\IEEEauthorblockA{Dept. of CSE, PES University, Bengaluru, India\\
+\title{Explainable Fraud Detection in Mobile-Money Transactions: Visual Analytics After a Feature-Shortcut Audit}
+\author{\IEEEauthorblockN{Aadish Sarin, Aditya Shrivastav, Kruthik Reddy S, Sharath H M}
+\IEEEauthorblockA{Department of Computer Science and Engineering, PES University, Bengaluru, India\\
 PES2UG24CS007, PES2UG24CS036, PES2UG24CS241, PES2UG25CS822}}
 \maketitle
-\input{sections/00_abstract}   % Aadish
-\input{sections/01_intro}      % Aadish
-\input{sections/02_related}    % everyone: 2 papers each
-\input{sections/03_dataset}    % Aditya
-\input{sections/04_method}     % Kruthik (A) + Sharath (B)
-\input{sections/05_vizdesign}  % Aadish
-\input{sections/06_results}    % Kruthik (A) + Sharath (B)
-\input{sections/07_conclusion} % Aadish
-\bibliographystyle{IEEEtran}
-\bibliography{references}
+\begin{abstract}
+Fraud detectors trained on simulated transactions can look unusually accurate when simulator-specific balance fields dominate their predictions. We describe FraudLens, a visual analytics prototype on the PaySim dataset, and an audit that removes every account balance and balance discrepancy from scoring. The final model is a gradient-boosted tree ensemble with 26 inputs: transaction type, amount, simulated hour, account activity from strictly earlier hours, and the amount relative to earlier amounts received by the same recipient. On a later period of 818,514 transactions containing 4,570 fraud cases, it reaches 47.57\% average precision, against 17.41\% for a class-weighted Random Forest with three inputs. At a cutoff frozen on validation data it obtains 70.62\% precision and 35.30\% recall. The dashboard links population patterns, model errors, cutoff choices and per-transaction feature attributions. The model still misses most fraud, and the findings are limited to one synthetic dataset and one temporal split.
+\end{abstract}
+\begin{IEEEkeywords}fraud detection, visual analytics, PaySim, class imbalance, gradient boosting, SHAP, temporal evaluation\end{IEEEkeywords}
+
+\section{Introduction}
+Rare fraud events make aggregate accuracy a poor measure of a detector. In the PaySim population used here, 8,213 of 6,362,620 transactions are labelled fraudulent. Predicting every transaction legitimate gives about 99.871\% accuracy while detecting no fraud. An analyst needs measured detection quality and a reason for each flag.
+
+Our project combines exploratory visualization, supervised scoring, class-imbalance experiments and interactive investigation. During development, an earlier Random Forest reported 99.98\% precision and 99.82\% recall using account balances and derived balance discrepancies. A shortcut audit removed those fields, because near-perfect scores from a synthetic generator are not evidence of performance on genuine financial activity. This revision is central to the study.
+
+The work contributes (i) an investigation interface that links overview charts, error review and local explanations, (ii) a temporal evaluation without balance inputs, and (iii) a validation-selected model that uses only information available from earlier hours. It applies established methods and does not propose a new detection or explanation algorithm.
+
+\section{Related Work}
+Surveys of fraud detection systems describe class imbalance, concept drift and the cost of false alarms as recurring problems \cite{abdallah2016survey}. PaySim simulates mobile-money transactions to support research where real data cannot be shared \cite{lopezrojas2016paysim}; we analyse its public dataset and did not build the simulator. SMOTE generates minority observations between neighbours \cite{chawla2002smote}; our sampling comparison uses its SMOTE-NC variant to keep transaction type and hour categorical. Gradient-boosted trees are implemented with XGBoost \cite{chen2016xgboost}. SHAP provides additive feature attributions \cite{lundberg2017unified}, computed here with the tree-specific algorithm \cite{lundberg2020local}. Isolation Forest \cite{liu2008isolation} supplies a separate unsupervised anomaly flag in the dashboard.
+
+Visual analytics systems such as EVA combine automated scoring with interactive views for fraud analysts \cite{leite2018eva}. Narrative visualization organizes evidence into a sequence \cite{segel2010narrative}; our report moves from population patterns to model errors and case review. Munzner's nested model \cite{munzner2009nested} separates domain needs, task abstraction, visual encoding and algorithm validation, and we use it to state what has and has not been validated.
+
+\section{Dataset and Audit}
+PaySim contains 6,362,620 transactions across five types and simulation steps 1--743, where one step is one hour. All 8,213 fraud cases occur in TRANSFER and CASH\_OUT (Fig.~\ref{fig:type}). Amounts are in unspecified PaySim units. The audit and the benchmark do not change any label or transaction.
+
+Full-population charts describe all five types. Supervised evaluation is restricted to TRANSFER and CASH\_OUT. The future test period contains 818,514 rows and 4,570 fraud cases, a prevalence of 0.56\%. The Power BI export is an enriched sample that keeps all test fraud and a sample of legitimate rows, so its unweighted counts are not full-test statistics.
+
+The audit excludes current and past balances, balance discrepancies, raw account identifiers, the simulator's rule flag, anomaly outputs and fraud labels from all predictors. Balance patterns remain descriptive findings in the exploratory views and are not presented as drivers of the current models.
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{fraud_by_type.png}\caption{Fraud counts by transaction type in the full population.}\label{fig:type}\end{figure}
+
+\section{Method}
+\subsection{Chronological partitions}
+Training uses steps 1--260 (1,568,265 rows, 2,925 fraud), validation uses steps 261--323 (383,630 rows, 718 fraud) and test uses steps 324--743. Partitions are disjoint and no validation or test row is resampled.
+
+\subsection{Inputs from earlier hours}
+The final model has 26 inputs in three groups. Three describe the transaction: a TRANSFER indicator, the amount and the hour of day. Twenty describe account activity: for the sender and the recipient, in both the sending and receiving roles, the number of earlier transactions, the number in the previous 24 hours, the hours since the latest one, and the earlier counts of transfers and cash-outs. Three compare the amount with the typical, largest and most recent amount of the same transaction type previously sent to the recipient. Account identifiers are used only to join records. Every historical input is computed from hours strictly earlier than the scoring hour, so events in the same hour never contribute.
+
+\subsection{Model selection}
+Five XGBoost candidates are trained on the full training period with 220 trees, learning rate 0.07 and row subsampling 0.9: three inputs only, account activity, and three settings that add recipient amount history. The validation period is split into two windows. The selected candidate has the highest value of its lower-window average precision, which favours a model that is stable across both windows (Table~\ref{tab:select}). The review cutoff maximizes F1 on the complete validation period. Model and cutoff are frozen before the test period is scored.
+\begin{table}[t]\caption{Validation average precision by window}\label{tab:select}\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}\toprule XGBoost candidate & Window 1 & Window 2 & Lower\\\midrule
+Three inputs & 29.21\% & 42.81\% & 29.21\%\\
+Account activity & 44.23\% & 44.35\% & 44.23\%\\
+\textbf{Recipient amounts} & 44.26\% & 44.89\% & 44.26\%\\
+Recipient amounts, finer splits & 43.65\% & 34.70\% & 34.70\%\\
+Recipient amounts, shallower & 42.97\% & 36.11\% & 36.11\%\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Sampling baselines}
+Three Random Forests with the three transaction inputs share one stratified 160,000-row training sample containing 298 fraud cases: class weighting, random oversampling and SMOTE-NC. Forests use 60 trees and maximum depth 16. Oversampling targets a minority-to-majority ratio of 1:10, giving 175,672 rows with 15,970 fraud observations.
+
+\subsection{Metrics and explanations}
+We report precision, recall, F1, average precision (AP), ROC-AUC and confusion counts. AP summarizes ranking across all cutoffs, so changing the cutoff of a fixed model cannot change its AP. TreeSHAP gives local explanations on the probability scale and a global summary from 512 sampled test transactions. For each explanation we check that the reference value plus the contributions reconstructs the model output. A SHAP contribution is not a causal finding.
+
+\section{Visualization and Implementation}
+A web frontend and a FastAPI backend connect population aggregates, model evaluation, sampling results and per-transaction explanations. Reviewer notes are stored in a Neon PostgreSQL database, and the application is hosted on Render with liveness and readiness endpoints. These checks indicate availability, not model validity. A five-visual Power BI report is the companion course deliverable.
+
+Unit 1 concepts guide the temporal line chart, length-encoded bars, labelled zero-based axes and consistent colour. Unit 4 concepts guide the display of predicted scores, anomaly flags, feature attributions and uncertainty. Reviewers can inspect false alarms and missed fraud as well as correct flags. In the nested model, the domain task is retrospective fraud review; the abstraction links population patterns to case decisions; the encodings are linked views; and algorithm checks verify counts, score agreement and SHAP additivity. A formal usability study with reviewers has not been carried out.
+
+\section{Results}
+\subsection{Model comparison}
+Table~\ref{tab:models} reports all models on the same test period. The Random Forest baselines have AP between 8.91\% and 17.41\%. SMOTE-NC raises recall to 47.07\% but produces 14,307 false alarms, so sampling alone does not give a usable trade-off. XGBoost with the same three inputs reaches 37.77\% AP. Adding earlier account activity gives 45.16\%, and adding recipient amount history gives 47.57\% with ROC-AUC 93.44\%.
+\begin{table}[t]\caption{Test-period results (818,514 rows, 4,570 fraud)}\label{tab:models}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule Model & Cutoff & Prec. & Recall & F1 & AP\\\midrule
+RF, class-weighted & 0.50 & 19.84\% & 28.60\% & 23.43\% & 17.41\%\\
+RF, oversampling & 0.50 & 19.17\% & 29.47\% & 23.23\% & 8.91\%\\
+RF, SMOTE-NC & 0.50 & 13.07\% & 47.07\% & 20.46\% & 10.47\%\\
+XGB, three inputs & 0.15 & 70.03\% & 32.21\% & 44.12\% & 37.77\%\\
+XGB + account activity & 0.47 & 71.04\% & 32.36\% & 44.47\% & 45.16\%\\
+\textbf{XGB + recipient amounts} & 0.40 & 70.62\% & 35.30\% & 47.07\% & 47.57\%\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Operating points of the final model}
+At the validation-selected cutoff of 0.4029 the model produces 1,613 true positives, 671 false positives, 2,957 false negatives and 813,273 true negatives: precision 70.62\%, recall 35.30\% and F1 47.07\%. On validation the same cutoff gave 78.27\% precision and 36.63\% recall. At cutoff 0.50 precision rises to 76.28\% and recall falls to 31.95\% (1,460 caught, 454 false alarms). Fig.~\ref{fig:pr} shows both points on the precision--recall curve. Accuracy at the default cutoff is 99.56\%, close to the 99.44\% obtained by labelling every transaction legitimate, which is why accuracy is not reported as a headline.
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{pr_curve.png}\caption{Precision--recall curve of the final model on the test period, with the two reported cutoffs.}\label{fig:pr}\end{figure}
+
+\subsection{Where the signal comes from}
+Fig.~\ref{fig:shap} shows global SHAP importance. Amount and hour contribute most, followed by transaction type and the recipient's earlier incoming activity. For recipients with earlier activity (699,085 rows) AP is 46.71\%; for recipients seen for the first time (119,429 rows) it is 48.69\%. A rule that uses only whether the recipient is new scores 1.73\% AP, so the gain does not reduce to recipient novelty.
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{shap_importance.png}\caption{Global importance of the final model: mean absolute SHAP over 512 test transactions.}\label{fig:shap}\end{figure}
+
+\subsection{Interpreting the decrease from the earlier model}
+The earlier balance-based figures are superseded. Removing balance inputs exposes a harder task, but the earlier and current runs also differ in training size and protocol, so the whole decrease cannot be attributed to feature removal. A controlled ablation would hold every other choice fixed.
+
+\section{Limitations and Conclusion}
+The prototype supports transparent investigation and shows a measured improvement after its inputs were audited: average precision rises from 17.41\% to 47.57\% on an unchanged test period without any balance field. At the default cutoff the model still misses 2,957 of 4,570 fraud cases.
+
+The findings depend on one synthetic generator and one temporal split. Restricting evaluation to two transaction types narrows applicability. Several candidates are compared on one validation period, and variation across datasets or repeated windows is not estimated. The model scores completed transactions and is a review aid, not a pre-payment blocker. No deployment on real bank data and no completed reviewer study are claimed.
+
+Future work includes additional time-based validation, calibration and cost-sensitive cutoff analysis, and observed tasks with actual reviewers.
+\bibliographystyle{IEEEtran}\bibliography{references}
 \end{document}
